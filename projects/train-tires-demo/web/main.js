@@ -1,9 +1,9 @@
-// Train Tires — 5s style-match demo (Timeless moments / Ricks Clips format)
+// Train Tires — 13s style-match cut (Timeless moments / Ricks Clips format)
 // Inked 3D world (three.js) + flat 2D canvas characters as unlit billboards.
-// Deterministic: window.renderFrame(f) renders frame f of 0..149 (30 fps).
+// Deterministic: window.renderFrame(f) renders frame f of 0..389 (30 fps).
 import * as THREE from './lib/three.module.js';
 
-const W = 1080, H = 1920, FPS = 30, TOTAL = 150;
+const W = 1080, H = 1920, FPS = 30, TOTAL = 390;
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(W, H);
@@ -17,7 +17,8 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fc3e8);
 
 // warm golden daylight: strong warm key from upper right, warm bounce, cool kiss
-scene.add(new THREE.HemisphereLight(0xffeec9, 0x9a7040, 1.15));
+const hemi = new THREE.HemisphereLight(0xffeec9, 0x9a7040, 1.15);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffbe78, 2.9);
 sun.position.set(5, 8, 4);
 sun.castShadow = true;
@@ -49,6 +50,7 @@ bounce.position.set(2, 1.2, 7); scene.add(bounce);
 
 const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 100);
 scene.add(camera);
+let skyMesh = null, gradeMat = null, signalGroup = null;
 
 // ---------- helpers ----------
 const INK = 0x241726;
@@ -102,7 +104,7 @@ function snapPulse(f, times) {
   for (let i = 0; i < 9; i++) { const x = i * 120 - 20, h = 60 + (i % 3) * 34; g.fillRect(x, 512 - h - 120, 92, h + 120); }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
   const sky = new THREE.Mesh(new THREE.PlaneGeometry(46, 23), new THREE.MeshBasicMaterial({ map: t }));
-  sky.position.set(0, 8.5, -9); scene.add(sky);
+  sky.position.set(0, 8.5, -9); scene.add(sky); skyMesh = sky;
 }
 // ground: sand platform (front) + gravel bed (under train)
 {
@@ -338,12 +340,13 @@ const wisps = [];
 }
 // foreground parallax: signal post the camera glides past
 {
+  signalGroup = new THREE.Group(); scene.add(signalGroup);
   const postM = new THREE.MeshStandardMaterial({ color: 0x37474f, roughness: 0.7 });
-  box(0.14, 2.6, 0.14, postM, -4.6, 1.3, 2.3);
+  box(0.14, 2.6, 0.14, postM, -4.6, 1.3, 2.3, signalGroup);
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10),
     new THREE.MeshStandardMaterial({ color: 0x37e08b, emissive: 0x1d9e57, emissiveIntensity: 1.4 }));
-  lamp.position.set(-4.6, 2.45, 2.3); scene.add(lamp);
-  box(0.5, 0.34, 0.1, postM, -4.6, 2.45, 2.22);
+  lamp.position.set(-4.6, 2.45, 2.3); signalGroup.add(lamp);
+  box(0.5, 0.34, 0.1, postM, -4.6, 2.45, 2.22, signalGroup);
 }
 
 // ---------- characters (flat 2D canvas cards, unlit, pure-white faces) ----------
@@ -486,6 +489,7 @@ function drawFace(g, o) {
   }
 }
 function drawHat(g, kind) {
+  if (kind === 'none') return;
   if (kind === 'flatcap') {
     // SMALL flat cap, slightly tilted — not a dome (measured from reference)
     g.save(); g.translate(256, 116); g.rotate(-0.045); g.translate(-256, -116);
@@ -597,6 +601,15 @@ function drawChar(g, o) {
   // arms: thin sticks, shoulder -> drooped elbow -> hand target
   limb(g, 202, 346, (202 + o.handL[0]) / 2, (346 + o.handL[1]) / 2 + 26, o.handL[0], o.handL[1], 13, '#1d1a24');
   limb(g, 310, 346, (310 + o.handR[0]) / 2, (346 + o.handR[1]) / 2 + 26, o.handR[0], o.handR[1], 13, '#1d1a24');
+  if (o.heldCap) { // boss carries his peaked cap in his right hand (reference S4)
+    g.save(); g.translate(o.handR[0], o.handR[1] + 6); g.rotate(0.45);
+    rr(g, -54, -16, 108, 27, 9);
+    g.fillStyle = '#1d5c33'; g.fill(); g.lineWidth = 7; g.strokeStyle = INK_HEX; g.stroke();
+    g.fillStyle = '#f2b21e'; g.fillRect(-54, 0, 108, 9);
+    g.beginPath(); g.ellipse(0, 17, 58, 9, 0, 0, 7);
+    g.fillStyle = '#14291f'; g.fill(); g.lineWidth = 6; g.strokeStyle = INK_HEX; g.stroke();
+    g.restore();
+  }
   // head counter-rotates against the body lean (reference: body leans hard,
   // head stays near-upright, so the brow geometry reads correctly)
   g.save();
@@ -626,6 +639,229 @@ function blob(w) {
 }
 const blobWorker = blob(1.5), blobBoss = blob(1.5), blobWheel = blob(1.15), blobTire = blob(1.15);
 
+// ---------- S5: night steel train (grey, angry passengers, screech wheel) ----------
+const nightTrain = new THREE.Group(); scene.add(nightTrain); nightTrain.visible = false;
+const ntWheels = [];
+let ntHero = null;
+function angryWindowTex(v) {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 96;
+  const x = c.getContext('2d');
+  const wg = x.createLinearGradient(0, 0, 0, 96);
+  wg.addColorStop(0, '#ffe3a1'); wg.addColorStop(0.55, '#ffb45e'); wg.addColorStop(1, '#c96a24');
+  x.fillStyle = wg; x.fillRect(0, 0, 128, 96);
+  x.fillStyle = 'rgba(255,255,230,0.5)'; x.fillRect(0, 0, 128, 10);
+  // passenger face (the format's face system, shrunk into the window)
+  x.save(); x.translate(64, 52);
+  x.beginPath(); x.moveTo(-21, -26); x.lineTo(21, -26); x.lineTo(21, 24); x.quadraticCurveTo(0, 34, -21, 24); x.closePath();
+  x.fillStyle = '#fdfbf7'; x.fill(); x.lineWidth = 5; x.strokeStyle = INK_HEX; x.stroke();
+  x.strokeStyle = INK_HEX; x.fillStyle = INK_HEX; x.lineCap = 'round';
+  if (v === 0) { // squeezed >_< eyes + open shout mouth
+    x.lineWidth = 5;
+    x.beginPath(); x.moveTo(-16, -6); x.lineTo(-5, 0); x.lineTo(-16, 6); x.stroke();
+    x.beginPath(); x.moveTo(16, -6); x.lineTo(5, 0); x.lineTo(16, 6); x.stroke();
+    x.lineWidth = 6;
+    x.beginPath(); x.moveTo(-13, -16); x.lineTo(-4, -12); x.stroke();
+    x.beginPath(); x.moveTo(13, -16); x.lineTo(4, -12); x.stroke();
+    x.beginPath(); x.ellipse(0, 16, 7, 10, 0, 0, 7); x.fillStyle = '#7a1f1f'; x.fill();
+  } else if (v === 1) { // grey hair, half-lidded fury, flat mouth
+    x.fillStyle = '#b9b9b4'; x.fillRect(-21, -26, 42, 9);
+    x.lineWidth = 5;
+    x.beginPath(); x.moveTo(-15, -4); x.lineTo(-4, -4); x.stroke();
+    x.beginPath(); x.moveTo(4, -4); x.lineTo(15, -4); x.stroke();
+    x.beginPath(); x.arc(-9, 3, 3, 0, 7); x.fill(); x.beginPath(); x.arc(9, 3, 3, 0, 7); x.fill();
+    x.lineWidth = 6;
+    x.beginPath(); x.moveTo(-12, -15); x.lineTo(-3, -11); x.stroke();
+    x.beginPath(); x.moveTo(12, -15); x.lineTo(3, -11); x.stroke();
+    x.beginPath(); x.moveTo(-8, 18); x.lineTo(8, 18); x.stroke();
+  } else { // hands clamped over ears, worried-angry
+    x.beginPath(); x.arc(-24, 2, 8, 0, 7); x.fillStyle = '#fdfbf7'; x.fill(); x.lineWidth = 4; x.stroke();
+    x.beginPath(); x.arc(24, 2, 8, 0, 7); x.fill(); x.stroke();
+    x.lineWidth = 5;
+    x.beginPath(); x.moveTo(-14, -2); x.quadraticCurveTo(-8, -7, -3, -2); x.stroke();
+    x.beginPath(); x.moveTo(14, -2); x.quadraticCurveTo(8, -7, 3, -2); x.stroke();
+    x.beginPath(); x.arc(-9, 6, 3.4, 0, 7); x.fillStyle = INK_HEX; x.fill();
+    x.beginPath(); x.arc(9, 6, 3.4, 0, 7); x.fill();
+    x.lineWidth = 5;
+    x.beginPath(); x.moveTo(-9, 20); x.quadraticCurveTo(-3, 15, 2, 20); x.quadraticCurveTo(6, 24, 10, 19); x.stroke();
+  }
+  x.restore();
+  x.strokeStyle = 'rgba(40,26,10,0.7)'; x.lineWidth = 5;
+  x.beginPath(); x.moveTo(64, 0); x.lineTo(64, 96); x.moveTo(0, 48); x.lineTo(128, 48); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+{
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
+  const g = cv.getContext('2d');
+  const vg = g.createLinearGradient(0, 0, 0, 256);
+  vg.addColorStop(0, '#828fa1'); vg.addColorStop(0.45, '#59667a'); vg.addColorStop(1, '#39434f');
+  g.fillStyle = vg; g.fillRect(0, 0, 1024, 256);
+  const sweep = g.createLinearGradient(0, 256, 1024, 0);
+  sweep.addColorStop(0, 'rgba(6,10,20,0.25)'); sweep.addColorStop(1, 'rgba(170,190,230,0.20)');
+  g.fillStyle = sweep; g.fillRect(0, 0, 1024, 256);
+  for (let x = 24; x < 1024; x += 48) for (const y of [42, 214]) {
+    g.fillStyle = 'rgba(10,14,22,0.8)'; g.beginPath(); g.arc(x, y, 4.4, 0, 7); g.fill();
+    g.fillStyle = 'rgba(190,205,235,0.8)'; g.beginPath(); g.arc(x - 1.4, y - 1.6, 1.7, 0, 7); g.fill();
+  }
+  for (let x = 0; x <= 1024; x += 128) {
+    g.strokeStyle = 'rgba(8,12,20,0.6)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke();
+  }
+  const bodyT = new THREE.CanvasTexture(cv); bodyT.colorSpace = THREE.SRGBColorSpace;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(17, 1.5, 1.1), new THREE.MeshStandardMaterial({ map: bodyT, roughness: 0.5, metalness: 0.25, envMapIntensity: 0.5 }));
+  body.position.set(0, 1.32, 0); nightTrain.add(body); inkEdges(body, 0x10131c, 0.6);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(17, 1.25, 1.1), new THREE.MeshStandardMaterial({ color: 0x55534a, roughness: 0.7, envMapIntensity: 0.25 }));
+  band.position.set(0, 2.7, 0); nightTrain.add(band); inkEdges(band, 0x10131c, 0.6);
+  box(17, 0.09, 1.14, new THREE.MeshStandardMaterial({ color: 0x8a8074, roughness: 0.5, metalness: 0.4 }), 0, 2.03, 0, nightTrain);
+  box(16.6, 0.22, 0.95, new THREE.MeshStandardMaterial({ color: 0x1f232b, roughness: 0.85 }), 0, 3.44, 0, nightTrain);
+  box(16.6, 0.34, 0.9, new THREE.MeshStandardMaterial({ color: 0x14161c, roughness: 0.95 }), 0, 0.4, 0, nightTrain);
+  const winFrameM = new THREE.MeshStandardMaterial({ color: 0x9a958a, roughness: 0.6 });
+  const aTex = [angryWindowTex(0), angryWindowTex(1), angryWindowTex(2), angryWindowTex(1), angryWindowTex(0), angryWindowTex(2)];
+  for (let i = 0; i < 9; i++) {
+    const x = -6.8 + i * 1.7;
+    box(1.06, 0.78, 0.04, winFrameM, x, 2.78, FACE_Z - 0.02, nightTrain);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.64), new THREE.MeshBasicMaterial({ map: aTex[i % aTex.length] }));
+    glass.position.set(x, 2.78, FACE_Z + 0.005); nightTrain.add(glass);
+  }
+  const discM = new THREE.MeshStandardMaterial({ color: 0x232329, roughness: 0.5, metalness: 0.6 });
+  for (const wx of [-6.1, -4.7, 4.9, 6.3]) {
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.1, 24), discM);
+    d.rotation.x = Math.PI / 2; d.position.set(wx, HUB_Y, 0.42); nightTrain.add(d);
+  }
+  for (const wx of [-1.6, 2.2]) {
+    const w = steelWheel(); w.position.set(wx, HUB_Y, 0.45); nightTrain.add(w); ntWheels.push(w);
+    if (wx < 0) ntHero = w;
+  }
+}
+// screech shake-lines at the hero wheel's rail contact
+const shakeLines = new THREE.Group(); scene.add(shakeLines); shakeLines.visible = false;
+{
+  for (let i = 0; i < 6; i++) {
+    const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.36 - i * 0.03, 0.03),
+      new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+    const a = -1.0 + i * 0.38;
+    ln.position.set(Math.cos(a) * 0.34, Math.abs(Math.sin(a)) * 0.15 + 0.03, 0);
+    ln.rotation.z = a + 0.5; shakeLines.add(ln);
+  }
+}
+
+// ---------- S6: night platform (slab, wall, bench, clock, lamp, sleepers) ----------
+const platform = new THREE.Group(); scene.add(platform); platform.visible = false;
+{
+  const concT = noiseTex('#5d646f', ['#49505c', '#767e8a', '#3a4049', '#8a919c'], 4200); concT.repeat.set(7, 2);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(22, 0.18, 7.5), new THREE.MeshStandardMaterial({ map: concT, roughness: 1, envMapIntensity: 0.08 }));
+  slab.position.set(0, 0.09, 2.4); slab.receiveShadow = true; platform.add(slab);
+  const wall = box(22, 3.6, 0.3, new THREE.MeshStandardMaterial({ color: 0x2e3850, roughness: 0.95 }), 0, 1.98, -1.35, platform);
+  wall.castShadow = false;
+  box(22, 0.14, 0.34, new THREE.MeshStandardMaterial({ color: 0x8f8672, roughness: 0.8 }), 0, 3.72, -1.35, platform);
+  for (let i = 0; i < 3; i++) { // dim platform posters
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.25),
+      new THREE.MeshBasicMaterial({ color: [0x74506a, 0x4a6a7a, 0x77683f][i] }));
+    p.position.set(-3.4 + i * 3.1, 2.15, -1.18); platform.add(p);
+  }
+  const woodM = new THREE.MeshStandardMaterial({ color: 0x8a5a30, roughness: 0.85 });
+  const ironM = new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.7, metalness: 0.4 });
+  box(2.6, 0.09, 0.55, woodM, 0.7, 0.66, 0.85, platform);                    // bench seat (top 0.705)
+  const bk = box(2.6, 0.46, 0.07, woodM, 0.7, 1.06, 0.6, platform); bk.rotation.x = -0.16; // bench back
+  box(0.08, 0.48, 0.5, ironM, -0.45, 0.42, 0.85, platform);
+  box(0.08, 0.48, 0.5, ironM, 1.85, 0.42, 0.85, platform);
+  // clock on a pole (reference frames 24-26)
+  box(0.09, 2.9, 0.09, ironM, -1.35, 1.63, 0.3, platform);
+  const ccv = document.createElement('canvas'); ccv.width = ccv.height = 256;
+  const cg2 = ccv.getContext('2d');
+  cg2.beginPath(); cg2.arc(128, 128, 122, 0, 7); cg2.fillStyle = '#20242e'; cg2.fill();
+  cg2.beginPath(); cg2.arc(128, 128, 108, 0, 7); cg2.fillStyle = '#f4efdd'; cg2.fill();
+  cg2.strokeStyle = INK_HEX; cg2.fillStyle = INK_HEX;
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    cg2.lineWidth = i % 3 === 0 ? 9 : 5;
+    cg2.beginPath();
+    cg2.moveTo(128 + Math.cos(a) * 88, 128 + Math.sin(a) * 88);
+    cg2.lineTo(128 + Math.cos(a) * 100, 128 + Math.sin(a) * 100); cg2.stroke();
+  }
+  const hand = (a, len, w) => { cg2.lineWidth = w; cg2.lineCap = 'round'; cg2.beginPath(); cg2.moveTo(128, 128); cg2.lineTo(128 + Math.cos(a) * len, 128 + Math.sin(a) * len); cg2.stroke(); };
+  hand(-Math.PI / 2 - 0.32, 58, 13);   // hour, just before 12
+  hand(-Math.PI / 2 + 5.5, 88, 9);     // minute
+  cg2.beginPath(); cg2.arc(128, 128, 11, 0, 7); cg2.fill();
+  const clockT = new THREE.CanvasTexture(ccv); clockT.colorSpace = THREE.SRGBColorSpace;
+  const clockFace = new THREE.Mesh(new THREE.PlaneGeometry(0.88, 0.88), new THREE.MeshBasicMaterial({ map: clockT, transparent: true }));
+  clockFace.position.set(-1.35, 2.98, 0.37); platform.add(clockFace);
+  // platform lamp: warm pool of light over the sleepers
+  box(0.09, 3.0, 0.09, ironM, 1.45, 1.68, 1.6, platform);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12),
+    new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb45e, emissiveIntensity: 2.4 }));
+  bulb.position.set(1.45, 3.28, 1.6); platform.add(bulb);
+  const lampLight = new THREE.PointLight(0xffb45e, 26, 11, 1.7);
+  lampLight.position.set(1.45, 3.2, 1.7); platform.add(lampLight);
+  const bulb2 = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb45e, emissiveIntensity: 1.8 }));
+  bulb2.position.set(-4.4, 3.1, -0.5); platform.add(bulb2);
+  box(0.08, 2.8, 0.08, ironM, -4.4, 1.58, -0.5, platform);
+}
+// sleeping passengers — horizontal figures drawn on the same flat cards
+function drawSleeper(g, o, f) {
+  g.clearRect(0, 0, 512, 640);
+  if (o.suitcase) { // head rests on a suitcase (reference frame_0025)
+    rr(g, 40, 562, 152, 66, 10);
+    g.fillStyle = '#8a5a2e'; g.fill(); g.lineWidth = 8; g.strokeStyle = INK_HEX; g.stroke();
+    g.lineWidth = 6; g.beginPath(); g.moveTo(86, 562); g.lineTo(86, 590); g.moveTo(146, 562); g.lineTo(146, 590); g.stroke();
+  } else {
+    rr(g, 46, 556, 138, 74, 18);
+    g.fillStyle = '#e8e2d2'; g.fill(); g.lineWidth = 7; g.strokeStyle = INK_HEX; g.stroke();
+  }
+  // body capsule (coat) + trousers + shoes, lying left-to-right
+  const bg = g.createLinearGradient(196, 0, 410, 0);
+  bg.addColorStop(0, o.coatL); bg.addColorStop(1, o.coat);
+  rr(g, 196, 544, 214, 82, 34);
+  g.fillStyle = bg; g.fill(); g.lineWidth = 10; g.strokeStyle = INK_HEX; g.stroke();
+  g.strokeStyle = 'rgba(36,23,38,0.5)'; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(210, 585); g.lineTo(396, 585); g.stroke();
+  rr(g, 404, 556, 62, 58, 18); g.fillStyle = '#2c3140'; g.fill(); g.lineWidth = 8; g.strokeStyle = INK_HEX; g.stroke();
+  g.fillStyle = '#1d1a24';
+  g.beginPath(); g.ellipse(482, 576, 25, 10, 0.2, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(484, 604, 25, 10, -0.15, 0, 7); g.fill();
+  // head (side-lying, face toward camera)
+  rr(g, 62, 516, 148, 114, 34);
+  g.fillStyle = '#fdfbf7'; g.fill(); g.lineWidth = 10; g.strokeStyle = INK_HEX; g.stroke();
+  g.save(); rr(g, 62, 516, 148, 114, 34); g.clip();
+  g.fillStyle = o.hair;
+  if (o.style === 'cap') {
+    g.beginPath(); g.moveTo(62, 552); g.quadraticCurveTo(70, 508, 136, 506); g.quadraticCurveTo(202, 508, 210, 552); g.closePath(); g.fill();
+    g.fillStyle = '#55555e'; g.fillRect(62, 544, 148, 12);
+  } else if (o.style === 'bun') {
+    g.fillRect(62, 516, 148, 34);
+    g.beginPath(); g.arc(94, 512, 21, 0, 7); g.fill();
+  } else { // panel / grey: hair across the top of the head
+    g.fillRect(62, 516, 148, 36);
+  }
+  g.restore();
+  rr(g, 62, 516, 148, 114, 34); g.lineWidth = 10; g.strokeStyle = INK_HEX; g.stroke();
+  // closed eyes (peaceful arcs) + small calm mouth
+  g.lineWidth = 7; g.lineCap = 'round';
+  g.beginPath(); g.arc(112, 570, 14, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+  g.beginPath(); g.arc(168, 570, 14, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+  g.lineWidth = 6;
+  g.beginPath(); g.arc(140, 592, 10, Math.PI * 0.15, Math.PI * 0.85); g.stroke();
+  if (o.zzz) { // drifting Zzz
+    g.fillStyle = INK_HEX; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const ph = (f * 0.045 + o.phase) % 1;
+    for (let i = 0; i < 3; i++) {
+      const lp = (ph + i / 3) % 1;
+      g.globalAlpha = 0.25 + 0.65 * Math.sin(lp * Math.PI);
+      g.font = `900 ${30 + lp * 30}px Arial, sans-serif`;
+      g.fillText('Z', 96 + lp * 66, 486 - lp * 74);
+    }
+    g.globalAlpha = 1;
+  }
+}
+const sleepers = [
+  { x: -1.15, z: 2.9, s: 1.45, coat: '#5a3f8c', coatL: '#7558ad', hair: '#2e2a33', style: 'bun', suitcase: true, zzz: true, phase: 0.0 },
+  { x: 0.55, z: 3.1, s: 1.35, coat: '#33549e', coatL: '#4a6fb5', hair: '#6e4520', style: 'cap', suitcase: false, zzz: false, phase: 0.3 },
+  { x: 0.7, z: 0.85, s: 1.12, coat: '#2f7a4e', coatL: '#45a068', hair: '#8c8c88', style: 'grey', suitcase: false, zzz: true, phase: 0.55, bench: true },
+  { x: 1.75, z: 2.6, s: 1.3, coat: '#9e3a2e', coatL: '#bd5545', hair: '#c78838', style: 'panel', suitcase: true, zzz: false, phase: 0.7 },
+  { x: -0.9, z: 1.0, s: 0.72, coat: '#4a7a8c', coatL: '#639cb3', hair: '#5e3a1e', style: 'cap', suitcase: false, zzz: true, phase: 0.85 },
+].map(o => { const mesh = makeChar(); mesh.visible = false; return { ...o, mesh }; });
+
+
 // ---------- caption (HUD plane on the camera, one word at a time) ----------
 const capCv = document.createElement('canvas'); capCv.width = 1024; capCv.height = 256;
 const capTex = new THREE.CanvasTexture(capCv); capTex.colorSpace = THREE.SRGBColorSpace;
@@ -643,12 +879,24 @@ camera.add(capPlane);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const ov = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 4.6),
     new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false }));
-  ov.position.set(0, 0, -2.05); ov.renderOrder = 98; camera.add(ov);
+  ov.position.set(0, 0, -2.05); ov.renderOrder = 98; camera.add(ov); gradeMat = ov.material;
 }
-const WORDS = [[0, 'He'], [9, 'Rips'], [17, 'The'], [25, 'Steel'], [34, 'Wheels'], [43, 'Off'], [52, 'A'], [60, 'Train'], [72, 'Puts'], [84, 'On'], [96, 'Rubber'], [110, 'Tires!']];
+// CAPTION TIMING TABLE — the ONLY place caption timing lives.
+// [startFrame, word] from ref_opening_20s_hearing/segments.json (word start
+// seconds x 30, rounded). One word at a time, bottom-centre. If the final
+// voice timings shift, edit THIS array only.
+const CAPTIONS = [
+  [0, 'He'], [5, 'Ripped'], [13, 'The'], [19, 'Steel'], [26, 'Wheels'], [31, 'Off'], [38, 'A'], [42, 'Train'],
+  [58, 'Put'], [60, 'On'], [65, 'Rubber'], [71, 'Tires'], [90, 'And'], [92, 'Told'], [97, 'His'], [101, 'Boss'],
+  [115, 'Now'], [118, 'Everyone'], [132, 'Can'], [140, 'Sleep'], [153, 'His'], [155, 'Boss'], [163, 'Looks'],
+  [169, 'At'], [173, 'The'], [176, 'Tires'], [193, 'You'], [196, 'Mean'], [201, 'Rest'], [211, 'In'], [218, 'Peace'],
+  [237, 'Every'], [244, 'Night'], [253, 'The'], [255, 'Steel'], [263, 'Wheel'], [269, 'Screams'], [280, 'So'],
+  [293, 'Loud'], [302, 'That'], [308, 'Passengers'], [321, 'Get'], [330, 'Off'], [336, 'And'], [341, 'Sleep'],
+  [350, 'On'], [356, 'The'], [359, 'Station'], [367, 'Floor'],
+];
 function drawCaption(f) {
   let word = '', age = 99;
-  for (const [s, w] of WORDS) if (f >= s) { word = w; age = f - s; }
+  for (const [s, w] of CAPTIONS) if (f >= s) { word = w; age = f - s; }
   const g = capCv.getContext('2d');
   g.clearRect(0, 0, 1024, 256);
   if (word) {
@@ -672,7 +920,7 @@ function update(f) {
   const rip = seg(f, 55, 60);                              // wheel breaks free
   const stumble = Math.sin(Math.min(1, Math.max(0, (f - 55) / 10)) * Math.PI) * (f >= 55 && f < 78 ? 1 : 0);
   const walkTo = seg(f, 78, 94), lift = seg(f, 96, 112), carry = seg(f, 112, 126), mount = seg(f, 126, 140);
-  const wx = -0.34 + rip * -0.3 + stumble * -0.12 + walkTo * 1.05 + carry * -0.5 + Math.sin(t * 1.7) * 0.012;
+  let wx = -0.34 + rip * -0.3 + stumble * -0.12 + walkTo * 1.05 + carry * -0.5 + Math.sin(t * 1.7) * 0.012;
   const POSE_KEYS = [
     // frame, pose, transition-frames-into-this-pose
     [0,   { lean: 12, spread: 152, kneeA: -20, kneeB: 22, hL: [368, 462], hR: [430, 452], lid: 0.15, look: 0.85, sweat: 0, squash: 1, brow: 'strain', mouth: 'grit' }],
@@ -684,6 +932,11 @@ function update(f) {
     [124, { lean: 5, spread: 64, kneeA: -4, kneeB: 6, hL: [330, 452], hR: [392, 368], lid: 0.20, look: 0.5, sweat: 0.8, squash: 1, brow: 'strain', mouth: 'grit' }],
     [138, { lean: 14, spread: 114, kneeA: -15, kneeB: 17, hL: [392, 378], hR: [404, 466], lid: 0.24, look: 0.8, sweat: 1, squash: 0.99, brow: 'strain', mouth: 'grit' }],
     [144, { lean: -2, spread: 46, kneeA: 0, kneeB: 2, hL: [164, 442], hR: [398, 374], lid: 0.22, look: -0.2, sweat: 0, squash: 1, brow: 'relaxed', mouth: 'smile' }],
+    [150, { lean: -2, spread: 46, kneeA: 0, kneeB: 2, hL: [150, 430], hR: [398, 374], lid: 0.22, look: -0.5, sweat: 0, squash: 1, brow: 'relaxed', mouth: 'smile' }, 6],
+    [168, { lean: 0, spread: 44, kneeA: 0, kneeB: 2, hL: [150, 444], hR: [384, 402], lid: 0.24, look: -0.7, sweat: 0, squash: 1, brow: 'relaxed', mouth: 'grin' }, 6],
+    [196, { lean: -1, spread: 42, kneeA: 0, kneeB: 2, hL: [168, 452], hR: [372, 420], lid: 0.24, look: -0.7, sweat: 0, squash: 1, brow: 'relaxed', mouth: 'smile' }, 5],
+    [216, { lean: -3, spread: 38, kneeA: 1, kneeB: 1, hL: [182, 478], hR: [334, 478], lid: 0.32, look: -0.85, sweat: 0, squash: 0.985, brow: 'strain', mouth: 'frown' }, 6],
+    [236, { lean: -3, spread: 38, kneeA: 1, kneeB: 1, hL: [182, 478], hR: [334, 478], lid: 0.34, look: -0.9, sweat: 0, squash: 0.985, brow: 'strain', mouth: 'frown' }, 6],
   ];
   function poseAt(fr) {
     let prev = POSE_KEYS[0][1], next = null, nf = 0, tr = 4;
@@ -704,6 +957,7 @@ function update(f) {
     };
   }
   const P = poseAt(f);
+  if (f >= 114) wx = 0.38 + (0.66 - 0.38) * seg(f, 114, 130); // S3/S4: step right to the two-shot mark
   let wLean = P.lean, wSquash = P.squash, wSweat = P.sweat;
   const wHL = [...P.hL], wHR = [...P.hR];
   if (f < 55) { // strain heave pulses at 4 / 20 / 36 — body rocks into the pull
@@ -716,11 +970,11 @@ function update(f) {
     }
     if (f > 12) wSweat = Math.max(wSweat, 0.9);
   }
-  const walking = (f >= 88 && f < 96) || (f >= 110 && f < 124);
+  const walking = (f >= 88 && f < 96) || (f >= 110 && f < 124) || (f >= 116 && f < 130);
   const stepPh = Math.sin(f * 0.85);
   const footLA = walking ? Math.max(0, stepPh) * 11 : 0;
   const footLB = walking ? Math.max(0, -stepPh) * 11 : 0;
-  if (f >= 144) wHR[1] += Math.sin((f - 144) * 0.9) * 11; // proud pat on the tire
+  if (f >= 144 && f < 152) wHR[1] += Math.sin((f - 144) * 0.9) * 11; // proud pat on the tire
   const wBlink = (f % 43 === 20 || f % 43 === 21) && !(f >= 54 && f < 74);
   drawChar(worker.userData.cv.getContext('2d'), {
     lean: wLean, squash: wSquash, spread: P.spread, kneeA: P.kneeA, kneeB: P.kneeB,
@@ -733,50 +987,68 @@ function update(f) {
   worker.position.set(wx, 0.94 + (walking ? Math.abs(Math.sin(f * 0.9)) * 0.03 : 0), 1.55);
   worker.rotation.y = 0.06 * Math.sin(t * 0.8);
 
-  // BOSS timeline: walks in f58-78; DEADPAN half-lidded by default (the
-  // format's comedy), one brief shock at the rip, then back to deadpan.
+  // BOSS timeline: walks in f58-78 from the right; crosses BEHIND the worker
+  // f100-118 to the LEFT mark (reference two-shot: boss left, worker right);
+  // DEADPAN half-lidded by default, brief shock at the rip; bends over the
+  // tires f150-176; cap OFF in hand for "rest in peace" f192+; turns and
+  // walks off left f213-234.
   const bIn = seg(f, 58, 78);
-  const bx = 2.4 - bIn * 1.28;
-  const bWalking = f >= 58 && f < 78;
+  let bx = 2.4 - bIn * 1.28, bz = 1.5, bScaleX = 1;
+  const cross = seg(f, 100, 118);
+  if (f >= 100) { bx = 1.12 + (-0.78 - 1.12) * cross; bz = 1.5 - 0.45 * Math.sin(cross * Math.PI); }
+  if (f >= 213) { bx = -0.78 - 2.6 * seg(f, 213, 234); bScaleX = -1; }
+  const bWalking = (f >= 58 && f < 78) || (f >= 100 && f < 118) || (f >= 213 && f < 234);
   const bStep = bWalking ? Math.sin(f * 0.9) * 22 : 0;
   const bFootLA = bWalking ? Math.max(0, Math.sin(f * 0.9)) * 10 : 0;
   const bFootLB = bWalking ? Math.max(0, -Math.sin(f * 0.9)) * 10 : 0;
   let bFace = { brow: 'stern', mouth: 'flat', lid: 0.55, look: -0.7 };
   if (f >= 55 && f < 76) bFace = { brow: 'shock', mouth: 'o', lid: 0.08, look: -0.6 };
-  else if (f >= 138) bFace = { brow: 'relaxed', mouth: 'flat', lid: 0.5, look: -0.5 };
+  else if (f >= 114 && f < 150) bFace = { brow: 'stern', mouth: 'flat', lid: 0.55, look: 0.8 };
+  else if (f >= 150 && f < 177) bFace = { brow: 'stern', mouth: 'flat', lid: 0.62, look: 0.9 };
+  else if (f >= 177 && f < 192) bFace = { brow: 'stern', mouth: 'flat', lid: 0.55, look: 0.8 };
+  else if (f >= 192 && f < 205) bFace = { brow: 'stern', mouth: 'o', lid: 0.5, look: 0.8 };
+  else if (f >= 205) bFace = { brow: 'stern', mouth: 'flat', lid: 0.55, look: 0.3 };
   const bBlink = (f % 57 === 30 || f % 57 === 31) && !(f >= 55 && f < 76);
   const bHands = bWalking ? { L: [170, 440], R: [342, 440] }
-    : f < 100 ? { L: [196, 392], R: [316, 392] }                                // arms crossed-ish
-    : f < 126 ? { L: [120, 330], R: [316, 392] }                                // pointing
+    : f >= 192 ? { L: [196, 420], R: [330, 430] }
     : { L: [196, 392], R: [316, 392] };
+  let bLean = 1 + Math.sin(t * 1.9) * 0.5, bSquash = 1;
+  if (f >= 150 && f < 177) { bLean = 13; bSquash = 0.95; } // bends over the tires
   drawChar(boss.userData.cv.getContext('2d'), {
-    lean: 1 + Math.sin(t * 1.9) * 0.5, squash: 1, spread: 24, kneeA: 2, kneeB: -2,
+    lean: bLean, squash: bSquash, spread: 24, kneeA: 2, kneeB: -2,
     stepA: bStep, stepB: -bStep, footLA: bFootLA, footLB: bFootLB,
-    coat: '#1e4634', coatLight: '#2f6247', coatDark: '#122a1e', scarf: false, tie: true, goldButtons: true, pockets: false, hat: 'conductor',
+    coat: '#1e4634', coatLight: '#2f6247', coatDark: '#122a1e', scarf: false, tie: true, goldButtons: true, pockets: false,
+    hat: f >= 192 ? 'none' : 'conductor', heldCap: f >= 192,
     hair: '#a8a8a4', hairDark: '#7e7e7a', hairStyle: 'both', moustache: '#9a9a96',
     handL: bHands.L, handR: bHands.R, ...bFace, sweat: 0, blink: bBlink,
   });
   boss.userData.tex.needsUpdate = true;
-  boss.position.set(bx, 0.94 + (bWalking ? Math.abs(Math.sin(f * 0.9)) * 0.03 : 0), 1.5);
-  boss.visible = f >= 56;
+  boss.position.set(bx, 0.94 + (bWalking ? Math.abs(Math.sin(f * 0.9)) * 0.03 : 0), bz);
+  boss.scale.x = bScaleX;
+  boss.visible = f >= 56 && f < 235;
 
-  // STEEL WHEEL: staged FRONT-RIGHT of the worker (z in front of his card,
-  // bottom on the ground, top at chin height — reference frame_0003), then
-  // ripped toward him, then leaned by the train. No branch pops: each
-  // segment starts where the previous one ended.
+  // STEEL WHEEL: staged FRONT-RIGHT of the worker (reference frame_0003),
+  // ripped toward him, leaned by the train, then ROLLS through the
+  // foreground (reference frame_0004); gone before the two-shot.
+  wheel.visible = f < 114; wheel.scale.setScalar(1);
   if (f < 55) {
     wheel.position.set(HUB_X - 0.02, HUB_Y + Math.sin(f * 0.9) * 0.006 * pull, 1.50);
-    wheel.rotation.z = Math.sin(f * 0.9) * 0.02 * pull;
+    wheel.rotation.z = Math.sin(f * 0.9) * 0.02 * pull; wheel.rotation.x = 0;
   } else if (f < 78) {
     const k = seg(f, 55, 62);
     wheel.position.set(0.26 - 0.59 * k, HUB_Y + 0.26 * k, 1.50 + 0.13 * k);
-    wheel.rotation.z = -0.7 * k;
-  } else {
+    wheel.rotation.z = -0.7 * k; wheel.rotation.x = 0;
+  } else if (f < 88) {
     const k = seg(f, 78, 86);
     wheel.position.set(-0.33 - 0.6 * k, 0.78 - 0.12 * k, 1.63 - 0.58 * k);
     wheel.rotation.z = -0.7 - 0.5 * k; wheel.rotation.x = -0.18 * k;
+  } else { // f88-113: rolls through the foreground, past the camera
+    const k = seg(f, 88, 112);
+    wheel.position.set(-0.93 + 4.6 * k, 0.52, 1.05 + 1.45 * k);
+    wheel.rotation.z = -1.2 - 6.0 * k; wheel.rotation.x = 0;
+    wheel.scale.setScalar(1 + 0.35 * Math.sin(k * Math.PI));
   }
-  // RUBBER TIRE: leaning at right -> hefted -> carried -> mounted
+
   if (f < 96) {
     tire.position.set(1.78, 0.53, 1.05); tire.rotation.set(0, 0.15, 0.22);
   } else if (f < 126) {
@@ -808,38 +1080,132 @@ function update(f) {
     s.material.opacity = 0.45 * Math.sin(ph * Math.PI);
     s.scale.setScalar(0.7 + ph * 1.3);
   });
-  // CAMERA: dynamic angled 3/4 close-up — low, off the worker's left side,
-  // train body running diagonally up-right, slow push-in across the whole shot,
-  // roll drift + impact shake; never parked, no cuts.
-  const targetX = wx * 0.8 + 0.02;
-  const push = seg(f, 0, 150);
-  // pulled back (V3.1): worker reads ~52-58% of frame height on ALL beats
-  // (reference opening ~55-60%), more train above, ground below; the push-in
-  // is gentler so the late beats no longer balloon to 75-80%.
-  let cz = 5.85 - 0.25 * push;
-  cz += Math.sin(Math.min(1, Math.max(0, (f - 55) / 12)) * Math.PI) * 0.35 * (f >= 55 && f < 80 ? 1 : 0); // pull-back for the stumble
-  camera.position.set(
-    targetX - 1.85 + 0.27 * push + Math.sin(t * 0.6) * 0.045,
-    1.04 + 0.10 * push + Math.sin(t * 0.83) * 0.02,
-    cz);
-  camera.lookAt(targetX + 0.44, 1.40, 0.45);
-  const shake = f >= 55 && f < 64 ? Math.exp(-(f - 55) / 3) * 0.012 * Math.sin(f * 2.3) : 0;
-  camera.rotation.z += 0.016 * Math.sin(t * 0.45) + shake;
-  // Billboard the flat characters toward the camera (the format's 2D-in-3D
-  // trick): faces always read while the world stays angled. Hand-held props
-  // yaw part-way with the worker; mounted props stay true to the train.
-  const yawW = Math.atan2(camera.position.x - wx, camera.position.z - 1.55);
-  worker.rotation.y = yawW;
-  boss.rotation.y = Math.atan2(camera.position.x - bx, camera.position.z - 1.5);
-  wheel.rotation.y = (f >= 55 && f < 96) ? yawW * 0.75 : 0;
-  if (f >= 96 && f < 126) tire.rotation.y = yawW * 0.6;
-  // contact blobs track their owners; fade/shrink as props lift
-  blobWorker.position.x = wx; blobWorker.position.z = 1.55;
-  blobBoss.position.x = bx; blobBoss.position.z = 1.5; blobBoss.visible = f >= 56;
-  blobWheel.position.x = wheel.position.x; blobWheel.position.z = wheel.position.z;
-  blobWheel.material.opacity = Math.max(0.3, 0.95 - (wheel.position.y - 0.46) * 1.1);
-  blobTire.position.x = tire.position.x; blobTire.position.z = tire.position.z;
-  blobTire.material.opacity = Math.max(0.3, 0.95 - (tire.position.y - 0.5) * 1.1);
+  // ---------- SHOT STRUCTURE (13s) ----------
+  // S1 f0-56 rip - S2 f57-113 tire/proud - S3 f114-191 two-shot - S4 f192-236
+  // boss walks off - S5 f237-308 night steel train - S6 f309-389 platform.
+  // Cuts land on sentence boundaries; inside a shot the camera never parks.
+  const night = f >= 237;
+  sun.intensity = night ? 0.7 : 2.9; sun.color.set(night ? 0x8fb0e8 : 0xffbe78);
+  hemi.intensity = night ? 0.32 : 1.15;
+  fill.intensity = night ? 0.1 : 0.32; bounce.intensity = night ? 0.08 : 0.55;
+  scene.background.set(night ? 0x18263f : 0x9fc3e8);
+  if (skyMesh) skyMesh.visible = !night;
+  if (signalGroup) signalGroup.visible = !night;
+  if (gradeMat) gradeMat.color.set(night ? 0x8fa3c8 : 0xffffff);
+  train.visible = !night;
+  nightTrain.visible = f >= 237 && f < 309;
+  platform.visible = f >= 309;
+  shakeLines.visible = f >= 237 && f < 282;
+  wisps.forEach(s => { s.visible = f < 237; });
+  sleepers.forEach(s => { s.mesh.visible = f >= 309; });
+  if (night) { blobWorker.visible = blobBoss.visible = blobWheel.visible = blobTire.visible = false; }
+
+  if (f < 237) {
+    // CAMERA (day): dynamic angled 3/4 - low, off the worker's left side,
+    // train body running diagonally up-right; never parked.
+    camera.fov = 42; camera.updateProjectionMatrix();
+    worker.visible = true; worker.scale.setScalar(1); tire.visible = true;
+    let targetX, lookY = 1.40;
+    if (f < 114) {
+      targetX = wx * 0.8 + 0.02;
+      const push = seg(f, 0, 150);
+      let cz = 5.85 - 0.25 * push;
+      cz += Math.sin(Math.min(1, Math.max(0, (f - 55) / 12)) * Math.PI) * 0.35 * (f >= 55 && f < 80 ? 1 : 0); // pull-back for the stumble
+      camera.position.set(
+        targetX - 1.85 + 0.27 * push + Math.sin(t * 0.6) * 0.045,
+        1.04 + 0.10 * push + Math.sin(t * 0.83) * 0.02,
+        cz);
+    } else if (f < 192) { // S3 two-shot: boss left, worker right, slow push-in
+      const push = seg(f, 114, 191);
+      targetX = -0.06; lookY = 1.36;
+      camera.position.set(targetX - 1.2 + 0.15 * push + Math.sin(t * 0.6) * 0.04,
+        1.12 + Math.sin(t * 0.83) * 0.02, 7.15 - 0.45 * push);
+    } else { // S4: hold the worker as the boss departs left
+      const push = seg(f, 192, 236);
+      targetX = -0.06 + 0.3 * seg(f, 213, 236); lookY = 1.36;
+      camera.position.set(targetX - 1.15 + Math.sin(t * 0.6) * 0.04,
+        1.12 + Math.sin(t * 0.83) * 0.02, 6.7 - 0.3 * push);
+    }
+    camera.lookAt(targetX + 0.35, lookY, 0.45);
+    const shake = f >= 55 && f < 64 ? Math.exp(-(f - 55) / 3) * 0.012 * Math.sin(f * 2.3) : 0;
+    camera.rotation.z += 0.016 * Math.sin(t * 0.45) + shake;
+    // Billboard the flat characters toward the camera (the format's 2D-in-3D
+    // trick): faces always read while the world stays angled.
+    const yawW = Math.atan2(camera.position.x - wx, camera.position.z - 1.55);
+    worker.rotation.y = yawW;
+    boss.rotation.y = Math.atan2(camera.position.x - bx, camera.position.z - bz);
+    wheel.rotation.y = (f >= 55 && f < 96) ? yawW * 0.75 : 0;
+    if (f >= 96 && f < 126) tire.rotation.y = yawW * 0.6;
+    // contact blobs track their owners; fade/shrink as props lift
+    blobWorker.visible = true; blobBoss.visible = boss.visible; blobWheel.visible = f < 114; blobTire.visible = true;
+    blobWorker.position.x = wx; blobWorker.position.z = 1.55;
+    blobBoss.position.x = bx; blobBoss.position.z = bz;
+    blobWheel.position.x = wheel.position.x; blobWheel.position.z = wheel.position.z;
+    blobWheel.material.opacity = Math.max(0.3, 0.95 - (wheel.position.y - 0.46) * 1.1);
+    blobTire.position.x = tire.position.x; blobTire.position.z = tire.position.z;
+    blobTire.material.opacity = Math.max(0.3, 0.95 - (tire.position.y - 0.5) * 1.1);
+  } else if (f < 309) {
+    // S5 NIGHT: grey steel train crawls right->left. Beat 1 (f237-261):
+    // screech-wheel CLOSE-UP - camera low and tight on the hero wheel,
+    // wheel large in the lower-centre/left, fully in frame, rail + shake
+    // lines visible. Beat 2 (f262-308): camera rises so 2-3 lit windows
+    // with angry faces sit large in the upper-middle while wheels/track
+    // hold the lower third - no frame is empty train panel (reference
+    // frame_0019 composition). Blend f258-274 between the two framings.
+    camera.fov = 46; camera.updateProjectionMatrix();
+    const k = seg(f, 237, 308);
+    const ntx = 2.6 - 5.2 * k;
+    nightTrain.position.x = ntx;
+    ntWheels.forEach(w => { w.rotation.z = (2.6 - ntx) / 0.52; });
+    ntHero.position.y = HUB_Y + Math.sin(f * 2.3) * 0.012 * (f < 273 ? 1 : 0.35); // screech vibration
+    shakeLines.position.set(ntx - 1.6, 0.1, 1.05);
+    shakeLines.children.forEach((ln, i) => { ln.material.opacity = (f + i) % 4 < 2 ? 0.85 : 0.25; });
+    const heroX = ntx - 1.6;
+    const vib = Math.sin(f * 2.3) * 0.008 * (f < 273 ? 1 : 0);
+    const aPos = [heroX + 0.45, 1.28 + vib, 4.85], aLook = [heroX + 0.1, 1.3, 0.45]; // beat 1: wheel close-up, windows peeking at top
+    const bPos = [ntx * 0.55 - 0.2, 1.82, 5.6], bLook = [ntx * 0.55 - 0.2, 1.9, 0.3]; // beat 2: faces upper-middle
+    const m = seg(f, 258, 274);
+    const L = (a, b) => a + (b - a) * m;
+    camera.position.set(L(aPos[0], bPos[0]), L(aPos[1], bPos[1]), L(aPos[2], bPos[2]));
+    camera.lookAt(L(aLook[0], bLook[0]), L(aLook[1], bLook[1]), L(aLook[2], bLook[2]));
+    camera.rotation.z += 0.01 * Math.sin(t * 0.5);
+    worker.visible = false; boss.visible = false; wheel.visible = false; tire.visible = false;
+  } else {
+    // S6 NIGHT PLATFORM: slow push-in over the sleeping passengers; the
+    // worker + boss watch from the far end (reference frame_0026).
+    camera.fov = 55; camera.updateProjectionMatrix();
+    const push = seg(f, 309, 389);
+    camera.position.set(-0.3 + 0.3 * push + Math.sin(t * 0.5) * 0.04, 1.35 - 0.15 * push, 7.0 - 0.9 * push);
+    camera.lookAt(0.1, 0.88, 0.5);
+    camera.rotation.z += 0.008 * Math.sin(t * 0.4);
+    sleepers.forEach(s => {
+      drawSleeper(s.mesh.userData.cv.getContext('2d'), s, f);
+      s.mesh.userData.tex.needsUpdate = true;
+      s.mesh.position.set(s.x, (s.bench ? 0.705 : 0.18) + 0.9375 * s.s - 0.035, s.z);
+      s.mesh.scale.setScalar(s.s);
+      s.mesh.rotation.y = Math.atan2(camera.position.x - s.x, camera.position.z - s.z);
+    });
+    worker.visible = true; boss.visible = true;
+    worker.scale.setScalar(0.5); boss.scale.set(0.5, 0.5, 0.5);
+    worker.position.set(1.3, 0.65, 0.3); boss.position.set(1.66, 0.65, 0.3);
+    worker.rotation.y = Math.atan2(camera.position.x - 1.3, camera.position.z - 0.3);
+    boss.rotation.y = Math.atan2(camera.position.x - 1.66, camera.position.z - 0.3);
+    drawChar(worker.userData.cv.getContext('2d'), {
+      lean: 1, squash: 1, spread: 30, kneeA: 0, kneeB: 0, stepA: 0, stepB: 0, footLA: 0, footLB: 0,
+      coat: '#d67f06', coatLight: '#f39c0c', coatDark: '#bd7217', scarf: true, pockets: true, hat: 'flatcap',
+      hair: '#c78838', hairDark: '#9e621f', hairStyle: 'left', moustache: '#b5731f',
+      handL: [180, 450], handR: [336, 450], brow: 'relaxed', mouth: 'grin', lid: 0.3, look: -0.4, sweat: 0, blink: f % 43 === 20,
+    });
+    worker.userData.tex.needsUpdate = true;
+    drawChar(boss.userData.cv.getContext('2d'), {
+      lean: 1, squash: 1, spread: 24, kneeA: 2, kneeB: -2, stepA: 0, stepB: 0, footLA: 0, footLB: 0,
+      coat: '#1e4634', coatLight: '#2f6247', coatDark: '#122a1e', scarf: false, tie: true, goldButtons: true, pockets: false, hat: 'conductor',
+      hair: '#a8a8a4', hairDark: '#7e7e7a', hairStyle: 'both', moustache: '#9a9a96',
+      handL: [196, 392], handR: [316, 392], brow: 'stern', mouth: 'flat', lid: 0.55, look: -0.8, sweat: 0, blink: f % 57 === 30,
+    });
+    boss.userData.tex.needsUpdate = true;
+    wheel.visible = false; tire.visible = false;
+  }
   drawCaption(f);
 }
 
