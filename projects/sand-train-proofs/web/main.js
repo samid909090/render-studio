@@ -35,6 +35,16 @@
 // character module below (design + rig + face system ported; engine unchanged).
 // Driven by the round-11 motion spec; costumes unchanged. Everything else —
 // scene, trains, hills, captions, audio, cameras — exactly round 11.
+// ROUND 13 — three placement fixes on the kit character (Abid approved the kit
+// direction from the round-12 proof): (1) the engineer's goggles move UP onto
+// the cap's brown front band — the whole cap assembly rides high (dome rim
+// ≈+0.55r, brim tucked at the band's base) so no dark band crosses the face and
+// the calm half-lid eyes read below; (2) the mustard neckerchief is restored
+// PROUD of the bean (round 12's ring + flap were buried inside the torso and
+// never rendered visibly); (3) the rival's cap crown is rebuilt as a solid
+// flat-top column on a skull-hugging slice — black reads clearly above his red
+// band (round 12's offset shell dome read as a bald pale head). His face, the
+// kit rig, scene, trains, hills, motion spec, captions: exactly round 12.
 // Deterministic: window.renderFrame(f) renders frame f (0..1852).
 // Implemented: shots 1-3 (f0-406, 0-13.54s). Audio: ../audio/original_audio.m4a as-is.
 import * as THREE from './lib/three.module.js';
@@ -718,21 +728,35 @@ function makeKitHead(r, expr0, capBuild) { // ball head + ink rim + face decal (
   if (capBuild) capBuild(grp, r);
   return { grp, faceMat: decal.material };
 }
-function engCap(grp, r) { // navy cap + brim + brass goggles — the round-10/11 design, kit finish (toon + ink)
+function engCap(grp, r) { // navy cap + brown front band + brim + brass goggles ON the band, kit finish.
+  // ROUND 13: the whole assembly rides HIGH — round 12's dome (rim dragged to the eye line by its −0.1
+  // forward tip) plus the wide low brim (centre +0.24r, front edge dipping to ≈+0.03r) formed a dark band
+  // across the face with the goggle rings sitting in it ON the eyes. Now: dome rim ≈+0.55r (thetaLength
+  // 1.62→1.25, centre +0.16r→+0.22r, tip removed), a brown band (round-11 spec) wraps the dome's base at
+  // 0.43–0.58r, the brim is smaller and tucked at the band's base (its plane passes ≈+0.38r over the face
+  // front — above the brows), and the goggles are mounted ON the band at +0.52r. Eyes (decal ≈+0.05r) and
+  // brows (≈+0.33r) stay fully visible below.
   const navy = toonMat({ color: 0x2b4a73 });
-  const dome = inked(new THREE.SphereGeometry(r * 1.06, 24, 12, 0, Math.PI * 2, 0, 1.62), navy, 0.02, grp, 0, r * 0.16, 0); dome.rotation.x = -0.1;
-  const brim = inked(new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.035, 20, 1, false, -0.95, 1.9), navy, 0.012, grp, 0, r * 0.24, r * 0.30); brim.rotation.x = 0.18; brim.scale.set(1, 1, 1.3);
+  inked(new THREE.SphereGeometry(r * 1.06, 24, 12, 0, Math.PI * 2, 0, 1.25), navy, 0.02, grp, 0, r * 0.22, 0); // dome, rim ≈ +0.55r
+  inked(new THREE.CylinderGeometry(r * 1.035, r * 1.035, r * 0.15, 24, 1, true), toonMat({ color: 0x6e452a, side: THREE.DoubleSide }), 0.012, grp, 0, r * 0.50, 0); // the front band (brown, round-11 spec)
+  const brim = inked(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.035, 20, 1, false, -0.95, 1.9), navy, 0.012, grp, 0, r * 0.44, r * 0.30); brim.rotation.x = 0.10; brim.scale.set(1, 1, 1.2);
   const brass = toonMat({ color: 0xc9973f });
-  for (const dx of [-0.34, 0.32]) { const ring = inked(new THREE.TorusGeometry(r * 0.2, r * 0.05, 8, 18), brass, 0.01, grp, r * dx, r * 0.33, r * 0.99); ring.rotation.set(-0.16, dx < 0 ? -0.3 : 0.3, 0);
-    const lens = mesh(new THREE.CircleGeometry(r * 0.18, 18), new THREE.MeshStandardMaterial({ color: 0xbfe3ea, roughness: 0.15, metalness: 0.4 }), r * dx, r * 0.33, r * 1.0, grp); lens.rotation.set(-0.16, dx < 0 ? -0.3 : 0.3, 0); }
-  const bridge = inked(new THREE.BoxGeometry(r * 0.45, r * 0.06, r * 0.04), brass, 0.008, grp, 0, r * 0.33, r * 1.02); bridge.rotation.x = -0.16; // goggle bridge
+  for (const dx of [-0.33, 0.33]) { const ring = inked(new THREE.TorusGeometry(r * 0.19, r * 0.05, 8, 18), brass, 0.01, grp, r * dx, r * 0.52, r * 0.99); ring.rotation.set(-0.08, dx < 0 ? -0.32 : 0.32, 0);
+    const lens = mesh(new THREE.CircleGeometry(r * 0.17, 18), new THREE.MeshStandardMaterial({ color: 0xbfe3ea, roughness: 0.15, metalness: 0.4 }), r * dx, r * 0.52, r * 1.0, grp); lens.rotation.set(-0.08, dx < 0 ? -0.32 : 0.32, 0); }
+  const bridge = inked(new THREE.BoxGeometry(r * 0.42, r * 0.06, r * 0.04), brass, 0.008, grp, 0, r * 0.52, r * 1.03); bridge.rotation.x = -0.08; // goggle bridge, on the band
 }
-function rivCap(grp, r) { // tall black flat-top cap + red band + gold buckle + brim — the round-11 spec design, kit finish
+function rivCap(grp, r) { // tall black flat-top cap + red band + gold buckle + brim — the round-11 spec design, kit finish.
+  // ROUND 13: round 12's crown was a shell dome centred +0.75r up with its rim floating at ≈+0.87r — from the
+  // window it read as a PALE BALD HEAD above the band (rim off the skull, black lost against the dark window
+  // interior). Rebuilt so the black cannot miss: a skull-hugging slice brings black down to ≈+0.60r with no
+  // skin gap, the red band wraps its base, and the crown is one SOLID flat-top column (closed cylinder) whose
+  // top stays at ≈1.52r — the round-11/12 arch clearance is unchanged. The face is NOT touched.
   const black = toonMat({ color: 0x191b20 });
-  const dome = inked(new THREE.SphereGeometry(r * 1.05, 24, 12, 0, Math.PI * 2, 0, 1.45), black, 0.02, grp, 0, r * 0.75, 0); dome.scale.y = 0.92; dome.rotation.x = -0.05;
-  inked(new THREE.CylinderGeometry(r * 1.07, r * 1.06, r * 0.26, 24, 1, true), toonMat({ color: 0xb3232e, side: THREE.DoubleSide }), 0.012, grp, 0, r * 0.72, 0); // red band
-  inked(new THREE.BoxGeometry(r * 0.22, r * 0.17, r * 0.05), toonMat({ color: 0xd9a441 }), 0.008, grp, 0, r * 0.72, r * 1.07); // gold buckle
-  const brim = inked(new THREE.CylinderGeometry(r * 0.80, r * 0.80, 0.035, 20, 1, false, -0.95, 1.9), black, 0.012, grp, 0, r * 0.56, r * 0.28); brim.rotation.x = 0.22; brim.scale.set(1, 1, 1.1); // short peak under the band
+  inked(new THREE.SphereGeometry(r * 1.03, 24, 12, 0, Math.PI * 2, 0, 0.95), black, 0.02, grp, 0, 0, 0); // skull hugger: black to ≈+0.60r, hugging the head
+  inked(new THREE.CylinderGeometry(r * 1.04, r * 1.04, r * 0.24, 24, 1, true), toonMat({ color: 0xb3232e, side: THREE.DoubleSide }), 0.012, grp, 0, r * 0.62, 0); // red band at the crown's base
+  inked(new THREE.BoxGeometry(r * 0.22, r * 0.17, r * 0.05), toonMat({ color: 0xd9a441 }), 0.008, grp, 0, r * 0.62, r * 1.05); // gold buckle
+  inked(new THREE.CylinderGeometry(r * 0.90, r * 0.99, r * 0.78, 24), black, 0.02, grp, 0, r * 1.13, 0); // the tall flat-top crown — one solid read, top ≈1.52r
+  const brim = inked(new THREE.CylinderGeometry(r * 0.80, r * 0.80, 0.035, 20, 1, false, -0.95, 1.9), black, 0.012, grp, 0, r * 0.52, r * 0.28); brim.rotation.x = 0.22; brim.scale.set(1, 1, 1.1); // short peak under the band
 }
 function makeKitArm(sleeveMat, foreMat, handMat, handStyle = 'grip') { // the kit's two-segment stick arm:
   // capsule hanging from the shoulder group, elbow group at its end, hand in the elbow group.
@@ -799,10 +823,15 @@ function makeEngineer() { // the kit Character, built to our round-11 landmarks
   // bean r 0.28 / len 0.31 puts the shoulders and head centre on the old landmarks)
   const torso = inked(new THREE.CapsuleGeometry(0.28, 0.31, 8, 20), toonMat({ map: engTorsoTex3 }), 0.025, spine, 0, 0.323, 0);
   torso.scale.set(1, 1, 0.9);
-  const scarf = new THREE.Group(); scarf.position.set(0.02, 0.575, 0.01); spine.add(scarf);
-  const scarfM = toonMat({ color: 0xf2b705 }); // mustard neckerchief
-  const ring = inked(new THREE.TorusGeometry(0.155, 0.05, 10, 20), scarfM, 0.015, scarf); ring.rotation.x = Math.PI / 2;
-  const flap = inked(new THREE.BoxGeometry(0.15, 0.2, 0.035), scarfM, 0.012, scarf, 0.03, -0.16, 0.15); flap.rotation.x = 0.15;
+  const scarf = new THREE.Group(); scarf.position.set(0, 0.60, 0.01); spine.add(scarf);
+  const scarfM = toonMat({ color: 0xf2b705 }); // mustard neckerchief — ROUND 13: restored PROUD of the bean.
+  // Round 12's ring (R 0.155 + tube 0.05 → 0.205 outer) was SMALLER than the bean's radius at neck height
+  // (≈0.25) and its flap hung at z 0.15, inside the chest (front ≈0.25) — the whole scarf was buried in the
+  // torso and never read on screen. Now the ring (outer 0.303) clears the bean all round, a knot ball sits
+  // on the ring's front, and the flap hangs ON the chest (front face proud of the pinstripe).
+  const ring = inked(new THREE.TorusGeometry(0.235, 0.068, 10, 22), scarfM, 0.015, scarf); ring.rotation.x = Math.PI / 2;
+  inked(new THREE.SphereGeometry(0.078, 12, 10), scarfM, 0.012, scarf, 0, -0.01, 0.27); // the knot, front centre
+  const flap = inked(new THREE.BoxGeometry(0.16, 0.22, 0.04), scarfM, 0.012, scarf, 0.02, -0.16, 0.245); flap.rotation.x = 0.15;
   const headG = new THREE.Group(); headG.position.set(0, 0.66, 0.01); spine.add(headG); // pivot AT the neck
   const hd = makeKitHead(0.34, ENG_CALM, engCap); hd.grp.position.set(0, 0.32, 0); headG.add(hd.grp);
   const sleeveM = toonMat({ color: 0x3a6ea8 }); // cream shirt reads at the shoulders in the ref; the sleeves are overall blue here as before
