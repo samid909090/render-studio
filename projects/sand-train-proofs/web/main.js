@@ -1,8 +1,15 @@
 // Sand Train — coded clone (Segment Zero reference, 61.7s, 720x1280, 30fps)
-// ROUND 6 — Abid standard: direction / light / real textures / 3-layer depth /
-// animation principles on every move / effects.
-// Inked 3D world (three.js) + SEGMENTED 2D characters (head/torso/arms as
-// separate pivoted layers on a billboard rig — no rigid cards).
+// ROUND 9 — METHOD CHANGE (Abid rejected round 8 at the method level):
+// (1) the train now SEATS on the track — one datum (rail-head top) for the whole
+//     scene: sleepers rest on the ballast, the rail stack (base/web/head) rests on
+//     the sleepers, and every wheel's tread rests on the rail head with a flange
+//     inside and a contact shadow at the touch point;
+// (2) the characters are REAL 3D now — volumetric heads (face painted on a shell
+//     hugging a white sphere, dark backing sphere for the ink rim), 3D torsos,
+//     jointed 3D limbs, 3D caps. The engineer bends at a real spine joint for the
+//     pour and holds a 3D cloth sack. No flat cards anywhere on the train.
+// (3) the hills carry a detailed CGI grass/rock texture with slope-driven rock —
+//     no flat olive slopes.
 // Deterministic: window.renderFrame(f) renders frame f (0..1852).
 // Implemented: shots 1-3 (f0-406, 0-13.54s). Audio: ../audio/original_audio.m4a as-is.
 import * as THREE from './lib/three.module.js';
@@ -142,6 +149,7 @@ const M = {
   sandTop: new THREE.MeshStandardMaterial({ color: 0xe8cf8f, roughness: 0.95 }),
   black: new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.5, metalness: 0.5 }),
   steel: new THREE.MeshStandardMaterial({ color: 0xb9c1c9, roughness: 0.28, metalness: 0.92 }),
+  steelDark: new THREE.MeshStandardMaterial({ color: 0x646b73, roughness: 0.48, metalness: 0.85 }), // rail base/web — the bright head sits on top
   red: new THREE.MeshStandardMaterial({ map: redTex, roughness: 0.4, metalness: 0.35 }),
   redDark: new THREE.MeshStandardMaterial({ color: 0x6e1420, roughness: 0.5, metalness: 0.3 }),
   wood: new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.9 }),
@@ -156,6 +164,10 @@ const M = {
   coal: new THREE.MeshStandardMaterial({ color: 0x14151a, roughness: 0.95 }),
 };
 
+// ROUND 9 SEATING DATUM — one number the whole scene agrees on: the top of the rail head.
+// Ballast bed top = 0.01 · sleepers sit on it (top 0.14) · rail base/web/head stack on the
+// sleepers (head top = RAIL_TOP) · every wheel's tread rests exactly on RAIL_TOP.
+const RAIL_TOP = 0.305;
 const tuftsMeshRef = {};
 // ---- WORLD: 3 layers — foreground (tufts/post/rocks) / mid (locos, station, tree line) / background (hill, sky) ----
 const shadowTex = blobTex();
@@ -171,38 +183,58 @@ function contactShadow(parent, w, d, x, z, op = 0.5) {
 }
 function makeTrack(z) {
   const g = new THREE.Group(); scene.add(g);
-  for (const dz of [-0.72, 0.72]) { const r = box(90, 0.13, 0.1, M.steel, 0, 0.27, z + dz, g); r.castShadow = false; }
-  const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.07, 2.05), new THREE.MeshStandardMaterial({ map: woodTex('#4a3a28', '#2e2114', '#63503a', 3), roughness: 1 }), 150);
+  // ROUND 9: a real rail stack, seated layer on layer (the old single pale bar floated above
+  // the sleepers and crossed the wheels at mid-height — "train pahiye pe nahi hai").
+  // Sleepers REST on the ballast (bottom 0.01 = bed top, top 0.14), dark and mostly buried.
+  const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.13, 2.1), new THREE.MeshStandardMaterial({ map: woodTex('#40321f', '#291d0f', '#55452c', 3), roughness: 1 }), 150);
   const m4 = new THREE.Matrix4();
-  for (let i = 0; i < 150; i++) { m4.setPosition(-41 + i * 0.55, 0.11, z); sl.setMatrixAt(i, m4); }
-  sl.receiveShadow = true; g.add(sl); return g;
+  for (let i = 0; i < 150; i++) { m4.setPosition(-41 + i * 0.55, 0.075, z); sl.setMatrixAt(i, m4); }
+  sl.receiveShadow = true; g.add(sl);
+  for (const dz of [-0.72, 0.72]) { // base plate → web → head; the head's top face is RAIL_TOP
+    const b = box(90, 0.03, 0.2, M.steelDark, 0, 0.155, z + dz, g); b.castShadow = false;
+    const w = box(90, 0.08, 0.06, M.steelDark, 0, 0.21, z + dz, g); w.castShadow = false;
+    const hd = box(90, 0.055, 0.13, M.steel, 0, RAIL_TOP - 0.0275, z + dz, g); hd.castShadow = false;
+  }
+  return g;
 }
 makeTrack(0); makeTrack(3.6);
 { // ROUND 8 grip detail: a dusting of spilled sand ON the rail heads under the blue drivers — the
   // sand system visibly reaches the rail. Subtle and static; wheel/rail contact geometry untouched (f0108 was PASS).
   const dustM = new THREE.MeshStandardMaterial({ color: 0xd9bd7f, roughness: 1 });
-  for (const dz of [-0.72, 0.72]) { const d = box(3.8, 0.018, 0.13, dustM, 0.35, 0.342, dz); d.castShadow = false; }
+  for (const dz of [-0.72, 0.72]) { const d = box(3.8, 0.018, 0.13, dustM, -0.1, RAIL_TOP + 0.008, dz); d.castShadow = false; }
 }
-{ // BACKGROUND layer — ROUND 8: REAL HILL GEOMETRY (Abid: the painted planes read as a painting).
-  // Displaced ridge meshes with vertex-coloured grass/rock + detail texture, lit by the sun —
-  // slopes shade directionally, nothing is a flat dotted card any more. Local space: +z runs
-  // UPHILL away from the track (near edge z=0), the mesh is then rotated into place.
-  const hillDetailTex = groundTex(); hillDetailTex.repeat.set(30, 12);
+{ // BACKGROUND layer — hills are displaced GEOMETRY (round 8), and ROUND 9 gives them a real
+  // CGI surface: a detailed grass/rock texture (fine strokes, dirt patches, strata streaks —
+  // not the soft olive mottling that read flat), slope-driven exposed rock in the vertex
+  // colours, and denser undulation. Local space: +z runs UPHILL away from the track (near
+  // edge z=0), the mesh is then rotated into place.
+  const hillDetailTex = (() => { // dedicated hill skin: high-frequency detail that survives distance
+    const S = 1024, [cv, g] = cnv(S, S);
+    const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, '#6d8143'); gr.addColorStop(0.55, '#5c743a'); gr.addColorStop(1, '#4e662f');
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 150; i++) { const x = srand() * S, y = srand() * S, r = 20 + srand() * 70; g.globalAlpha = 0.07 + srand() * 0.1; g.fillStyle = ['#718a48', '#546e33', '#7d6b42', '#677f3e'][(srand() * 4) | 0]; g.beginPath(); g.ellipse(x, y, r, r * 0.6, srand() * 3, 0, 7); g.fill(); } // mottled patches
+    for (let i = 0; i < 30; i++) { const y = srand() * S; g.globalAlpha = 0.05 + srand() * 0.07; g.strokeStyle = srand() > 0.5 ? '#6f6257' : '#7a6a4c'; g.lineWidth = 3 + srand() * 9; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(S * 0.3, y + (srand() - 0.5) * 26, S * 0.7, y + (srand() - 0.5) * 26, S, y + (srand() - 0.5) * 14); g.stroke(); } // rock strata streaks
+    for (let i = 0; i < 5200; i++) { g.globalAlpha = 0.13 + srand() * 0.22; g.strokeStyle = ['#87a355', '#6d8a42', '#a4b06c', '#587636', '#93a95e'][(srand() * 5) | 0]; g.lineWidth = 1.4; const x = srand() * S, y = srand() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (srand() - 0.5) * 4, y - 4 - srand() * 6); g.stroke(); } // grass strokes
+    for (let i = 0; i < 900; i++) { const x = srand() * S, y = srand() * S, r = 1.5 + srand() * 4; g.globalAlpha = 0.16 + srand() * 0.2; g.fillStyle = ['#6f6257', '#7d7468', '#59524a', '#86704e'][(srand() * 4) | 0]; g.beginPath(); g.moveTo(x - r, y + r * 0.6); g.lineTo(x, y - r * 0.7); g.lineTo(x + r, y + r * 0.4); g.closePath(); g.fill(); } // rock/dirt speckle
+    g.globalAlpha = 1; const t = toTex(cv, 1); t.repeat.set(40, 16); return t;
+  })();
   const ridgeNoise = (x, z) => Math.sin(x * 0.11 + z * 0.043) * 0.5 + Math.sin(x * 0.031 - z * 0.09) * 0.9 + Math.sin((x + z) * 0.021) * 1.3; // smooth deterministic swell
-  const ridgeH = (x, z, seed = 0) => { const u = clamp01(z / 46); const base = 21 * Math.pow(u, 1.35) * (0.78 + 0.3 * Math.sin(x * 0.017 + seed)); return base + ridgeNoise(x + seed * 13.7, z) * (0.35 + 2.4 * u) - 0.4; };
+  const ridgeH = (x, z, seed = 0) => { const u = clamp01(z / 46); const base = 21 * Math.pow(u, 1.35) * (0.78 + 0.3 * Math.sin(x * 0.017 + seed)); return base + ridgeNoise(x + seed * 13.7, z) * (0.35 + 2.4 * u) + Math.sin(x * 0.33 + seed * 2.0) * Math.sin(z * 0.29 + seed) * 1.15 * u - 0.4; }; // round-9: mid-frequency undulation so slopes roll instead of sweeping smooth
   function makeRidge(seed, hScale = 1) {
-    const Wd = 190, Dp = 50, geo = new THREE.PlaneGeometry(Wd, Dp, 104, 30); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, Dp / 2);
+    const Wd = 190, Dp = 50, geo = new THREE.PlaneGeometry(Wd, Dp, 150, 44); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, Dp / 2);
     const pos = geo.attributes.position, cols = [];
-    const cGrass = new THREE.Color('#46682c'), cGrass2 = new THREE.Color('#5d7d36'), cDry = new THREE.Color('#77813f'), cRock = new THREE.Color('#6f6257'), cRockD = new THREE.Color('#524a41'), tmp = new THREE.Color();
+    const cGrass = new THREE.Color('#4d7031'), cGrass2 = new THREE.Color('#67853d'), cDry = new THREE.Color('#7f8747'), cRock = new THREE.Color('#776a5c'), cRockD = new THREE.Color('#554c42'), tmp = new THREE.Color();
     for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = ridgeH(x, z, seed) * hScale; pos.setY(i, h);
       const n = 0.5 + 0.5 * Math.sin(x * 0.23 + z * 0.31 + seed * 3) * Math.sin(x * 0.061 - z * 0.17);
       tmp.copy(cGrass).lerp(cGrass2, n); if (h > 13 * hScale) tmp.lerp(cDry, clamp01((h / hScale - 13) / 9) * 0.6); // sun-dried crests
       const rockiness = Math.max(0, Math.sin(x * 0.145 - z * 0.21 + seed) + Math.sin(x * 0.052 + z * 0.083) - 1.25); // patchy exposed rock
       if (rockiness > 0) tmp.lerp(rockiness > 0.45 ? cRockD : cRock, Math.min(1, rockiness * 1.6));
+      const slope = Math.min(1, (Math.abs(ridgeH(x + 1.5, z, seed) - ridgeH(x - 1.5, z, seed)) + Math.abs(ridgeH(x, Math.min(z + 1.5, 49), seed) - ridgeH(x, Math.max(z - 1.5, 0), seed))) / 3); // round-9: STEEP faces shed their grass — exposed rock follows the shape, not a pattern
+      if (slope > 0.42) tmp.lerp(slope > 0.75 ? cRockD : cRock, Math.min(0.8, (slope - 0.42) * 1.5));
       tmp.multiplyScalar(0.82 + 0.3 * (0.5 + 0.5 * Math.sin(x * 0.53 + z * 0.77))); // fine value grain — no flat fills
       cols.push(tmp.r, tmp.g, tmp.b); }
     geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: hillDetailTex, vertexColors: true, roughness: 1 }));
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: hillDetailTex, vertexColors: true, roughness: 1, envMapIntensity: 0.35 })); // low env so the SUN shapes the slopes (IBL was flattening them)
     m.receiveShadow = true; scene.add(m); return m;
   }
   const hillA = makeRidge(0); hillA.position.set(0, 0, -30); hillA.rotation.y = Math.PI;       // backdrop for shots 1–2 (cameras on +z)
@@ -223,7 +255,7 @@ makeTrack(0); makeTrack(3.6);
   const canopyGeo = new THREE.IcosahedronGeometry(1.55, 1);
   { const cp = canopyGeo.attributes.position; for (let i = 0; i < cp.count; i++) { const j = 0.78 + 0.34 * (0.5 + 0.5 * Math.sin(i * 12.9898) * Math.sin(i * 78.233)); cp.setXYZ(i, cp.getX(i) * j, cp.getY(i) * j * 0.82, cp.getZ(i) * j); } canopyGeo.computeVertexNormals(); }
   const leafD = new THREE.MeshStandardMaterial({ map: leafTexC, roughness: 1 }); // per-instance greens via setColorAt
-  const NT = 64, NS = 36;
+  const NT = 64, NS = 54; // round-9: more trees standing ON the slopes
   const trees = new THREE.InstancedMesh(canopyGeo, leafD, NT + NS);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.15, 2.3, 6), M.woodDark, NT + NS);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
@@ -248,8 +280,8 @@ makeTrack(0); makeTrack(3.6);
   // ROUND 8 plants: low bushes — clustered displaced blobs in varied greens (geometry, not dots)
   const bushGeo = new THREE.IcosahedronGeometry(0.5, 1);
   { const bp = bushGeo.attributes.position; for (let i = 0; i < bp.count; i++) { const j = 0.8 + 0.32 * (0.5 + 0.5 * Math.sin(i * 39.7) * Math.sin(i * 11.3)); bp.setXYZ(i, bp.getX(i) * j, bp.getY(i) * j * 0.72, bp.getZ(i) * j); } bushGeo.computeVertexNormals(); }
-  const bushes = new THREE.InstancedMesh(bushGeo, leafD, 110);
-  for (let i = 0; i < 110; i++) { const kind = i % 3; let x, y, z;
+  const bushes = new THREE.InstancedMesh(bushGeo, leafD, 150);
+  for (let i = 0; i < 150; i++) { const kind = i < 110 ? i % 3 : 2; let x, y, z; // round-9: the extra 40 bushes all go ON the slopes
     if (kind === 0) { const side = i % 2 ? 1 : -1; x = -34 + srand() * 68; z = side * (2.7 + srand() * 3.4); y = 0.1; } // lineside
     else if (kind === 1) { x = -20 + srand() * 44; z = 7 + srand() * 6; y = 0.1; } // around the station
     else { const onA = i % 2 === 0, lx = -60 + srand() * 120, lz = 3 + srand() * 18; if (onA) { x = -lx; z = -30 - lz; y = ridgeH(lx, lz, 0); } else { x = lx; z = 31 + lz; y = ridgeH(lx, lz, 2.7); } } // on the slopes
@@ -261,8 +293,8 @@ makeTrack(0); makeTrack(3.6);
   const rockGeo = new THREE.IcosahedronGeometry(1, 1);
   { const rp = rockGeo.attributes.position; for (let i = 0; i < rp.count; i++) { const j = 0.72 + 0.45 * (0.5 + 0.5 * Math.sin(i * 17.31) * Math.sin(i * 47.77)); rp.setXYZ(i, rp.getX(i) * j, rp.getY(i) * j * 0.78, rp.getZ(i) * j); } rockGeo.computeVertexNormals(); }
   const rockM = new THREE.MeshStandardMaterial({ map: noiseTex('#6b6259', ['#7d7468', '#59524a', '#867c6e', '#4a443d'], 2600), roughness: 1 });
-  const rocks = new THREE.InstancedMesh(rockGeo, rockM, 34);
-  for (let i = 0; i < 34; i++) { let x, y, z, sc;
+  const rocks = new THREE.InstancedMesh(rockGeo, rockM, 52);
+  for (let i = 0; i < 52; i++) { let x, y, z, sc; // round-9: slope share up (32 of 52 sit on the hillsides)
     if (i < 14) { const side = i % 2 ? 1 : -1; x = -26 + srand() * 52; z = side * (2.5 + srand() * 3.6); sc = 0.14 + srand() * 0.3; y = 0.02; } // lineside stones
     else if (i < 20) { x = -14 + srand() * 30; z = 4.4 + srand() * 2.6; sc = 0.4 + srand() * 0.5; y = 0.05; contactShadow(scene, sc * 2.4, sc * 1.9, x, z, 0.45); } // big foreground rocks + contact shadow
     else { const onA = i % 2 === 0, lx = -56 + srand() * 112, lz = 4 + srand() * 22; sc = 0.3 + srand() * 0.8; if (onA) { x = -lx; z = -30 - lz; y = ridgeH(lx, lz, 0) - sc * 0.3; } else { x = lx; z = 31 + lz; y = ridgeH(lx, lz, 2.7) - sc * 0.3; } }
@@ -299,16 +331,24 @@ const shed2 = makeShed(12.5, -8.5, Math.PI + 0.1); shed2.scale.setScalar(0.9); /
 }
 
 // ---- locos ----
-function makeWheel(r, colorM, spokeHex = 0x2e7ea6) { // thin spokes + dark recessed disc + counterweight (ref wheels are open-spoked, not fan discs)
-  const g = new THREE.Group();
-  const tyre = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.1, 10, 36), M.steel); g.add(tyre);
-  const inner = cyl(r * 0.5, r * 0.5, 0.05, new THREE.MeshStandardMaterial({ color: 0x14222e, roughness: 0.9 }), 0, 0, -0.03, g); inner.rotation.x = Math.PI / 2; inner.castShadow = false;
+function makeWheel(r, colorM, spokeHex = 0x2e7ea6, flip = false) { // ROUND 9: the tread's outer
+  // radius is EXACTLY r (ring 0.92r + tube 0.08r), so a wheel centred at RAIL_TOP + r rests its
+  // tread on the rail head — no sink, no float. A flange disc on the inner face dips just below
+  // the head top beside the rail, the way a real wheel is kept on the track. All rotating parts
+  // live in a spinner group; `flip` mirrors the wheel for the far side of the track (flange and
+  // crank pin facing outward) and corrects the spin direction.
+  const g = new THREE.Group(); if (flip) g.rotation.y = Math.PI;
+  const spinner = new THREE.Group(); g.add(spinner);
+  const tyre = new THREE.Mesh(new THREE.TorusGeometry(r * 0.92, r * 0.08, 10, 36), M.steel); spinner.add(tyre);
+  const flange = cyl(r * 1.04, r * 1.04, 0.03, M.steel, 0, 0, -0.055, spinner); flange.rotation.x = Math.PI / 2; flange.castShadow = false;
+  const inner = cyl(r * 0.5, r * 0.5, 0.05, new THREE.MeshStandardMaterial({ color: 0x14222e, roughness: 0.9 }), 0, 0, -0.03, spinner); inner.rotation.x = Math.PI / 2; inner.castShadow = false;
   const spokeM = new THREE.MeshStandardMaterial({ color: new THREE.Color(spokeHex).offsetHSL(0, -0.02, 0.07), roughness: 0.35, metalness: 0.55 });
-  for (let i = 0; i < 12; i++) { const s = box(r * 0.075, r * 1.82, 0.075, spokeM, 0, 0, 0.01, g); s.rotation.z = i * Math.PI / 12; }
-  const cw = cyl(r * 0.52, r * 0.52, 0.06, spokeM, 0, 0, 0.015, g, 20); cw.rotation.x = Math.PI / 2; cw.position.y = -r * 0.3;
-  const hub = cyl(r * 0.17, r * 0.17, 0.15, spokeM, 0, 0, 0, g); hub.rotation.x = Math.PI / 2;
-  const pin = cyl(r * 0.08, r * 0.08, 0.2, M.steel, r * 0.55, 0, 0.05, g); pin.rotation.x = Math.PI / 2; g.userData.pin = pin;
-  g.userData.spin = (a) => { g.rotation.z = a; pin.position.set(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55, 0.05); };
+  for (let i = 0; i < 12; i++) { const s = box(r * 0.07, r * 1.7, 0.07, spokeM, 0, 0, 0.01, spinner); s.rotation.z = i * Math.PI / 12; }
+  const cw = cyl(r * 0.52, r * 0.52, 0.06, spokeM, 0, 0, 0.015, spinner, 20); cw.rotation.x = Math.PI / 2; cw.position.y = -r * 0.3;
+  const hub = cyl(r * 0.17, r * 0.17, 0.15, spokeM, 0, 0, 0, spinner); hub.rotation.x = Math.PI / 2;
+  const pin = cyl(r * 0.08, r * 0.08, 0.2, M.steel, r * 0.55, 0, 0.06, spinner); pin.rotation.x = Math.PI / 2;
+  g.userData.spinner = spinner; g.userData.pinR = r * 0.55;
+  g.userData.spin = (a) => { spinner.rotation.z = a * (flip ? -1 : 1); };
   return g;
 }
 function pipeRun(points, mat, r = 0.055) {
@@ -328,28 +368,33 @@ const cabInteriorM = new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness
 function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   const g = new THREE.Group(); scene.add(g);
   const parts = { group: g, wheels: [], bodyMats: [], xrayMats: [] };
-  const frame = box(6.4, 0.24, 1.9, o.main, 0.1, 1.15, 0, g); parts.bodyMats.push(frame); // running board at the boiler's bottom edge, body colour like the reference (round-6b: was black at 0.86, cut the wheel's middle)
-  const boiler = cyl(0.86, 0.86, 3.9, o.main, 1.15, 1.98, 0, g); boiler.rotation.z = Math.PI / 2; parts.bodyMats.push(boiler); parts.boiler = boiler;
-  const smoke = cyl(0.87, 0.87, 1.0, o.dark, 2.95, 1.98, 0, g); smoke.rotation.z = Math.PI / 2; parts.bodyMats.push(smoke);
-  const face = cyl(0.8, 0.8, 0.1, o.dark, 3.48, 1.98, 0, g); face.rotation.z = Math.PI / 2;
-  for (let i = 0; i < 4; i++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.875, 0.028, 8, 32), M.gold); band.rotation.y = Math.PI / 2; band.position.set(-0.4 + i * 1.05, 1.98, 0); g.add(band); }
-  const rail = cyl(0.022, 0.022, 3.8, M.gold, 1.1, 2.35, 0.9, g); rail.rotation.z = Math.PI / 2;
-  const stack = cyl(0.17, 0.24, 0.85, M.black, 2.95, 3.15, 0, g); cyl(0.3, 0.22, 0.22, M.black, 2.95, 3.62, 0, g);
-  const steamDome = cyl(0.35, 0.39, 0.44, o.main, 0.15, 2.93, 0, g); parts.bodyMats.push(steamDome);
-  const sdBand = new THREE.Mesh(new THREE.TorusGeometry(0.365, 0.035, 8, 24), M.gold); sdBand.rotation.x = Math.PI / 2; sdBand.position.set(0.15, 2.79, 0); g.add(sdBand);
-  const sandDome = cyl(0.44, 0.48, 0.62, M.cream, 1.25, 2.95, 0, g); parts.sandDome = sandDome;
-  const sdRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 26), M.gold); sdRim.rotation.x = Math.PI / 2; sdRim.position.set(1.25, 3.27, 0); g.add(sdRim);
-  const sdBase = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.045, 8, 26), M.brass); sdBase.rotation.x = Math.PI / 2; sdBase.position.set(1.25, 2.68, 0); g.add(sdBase);
-  const sandTop = cyl(0.4, 0.4, 0.07, M.sandTop, 1.25, 3.28, 0, g); parts.sandTop = sandTop;
-  const bellG = new THREE.Group(); bellG.position.set(2.15, 2.6, 0.55); g.add(bellG);
+  // ROUND 9 SEATING: the wheels sit in group space with their treads on RAIL_TOP; everything
+  // the wheels CARRY lives in a body subgroup lifted so the frame/boiler rest on the axles
+  // instead of sinking through them. The body↔wheel relationship the earlier rounds tuned is
+  // preserved — what changed is that the whole machine now stands ON the rail, not in it.
+  const body = new THREE.Group(); body.position.y = 0.32; g.add(body); parts.body = body;
+  const frame = box(6.4, 0.24, 1.9, o.main, 0.1, 1.15, 0, body); parts.bodyMats.push(frame); // running board at the boiler's bottom edge, body colour like the reference (round-6b: was black at 0.86, cut the wheel's middle)
+  const boiler = cyl(0.86, 0.86, 3.9, o.main, 1.15, 1.98, 0, body); boiler.rotation.z = Math.PI / 2; parts.bodyMats.push(boiler); parts.boiler = boiler;
+  const smoke = cyl(0.87, 0.87, 1.0, o.dark, 2.95, 1.98, 0, body); smoke.rotation.z = Math.PI / 2; parts.bodyMats.push(smoke);
+  const face = cyl(0.8, 0.8, 0.1, o.dark, 3.48, 1.98, 0, body); face.rotation.z = Math.PI / 2;
+  for (let i = 0; i < 4; i++) { const band = new THREE.Mesh(new THREE.TorusGeometry(0.875, 0.028, 8, 32), M.gold); band.rotation.y = Math.PI / 2; band.position.set(-0.4 + i * 1.05, 1.98, 0); body.add(band); }
+  const rail = cyl(0.022, 0.022, 3.8, M.gold, 1.1, 2.35, 0.9, body); rail.rotation.z = Math.PI / 2;
+  const stack = cyl(0.17, 0.24, 0.85, M.black, 2.95, 3.15, 0, body); cyl(0.3, 0.22, 0.22, M.black, 2.95, 3.62, 0, body);
+  const steamDome = cyl(0.35, 0.39, 0.44, o.main, 0.15, 2.93, 0, body); parts.bodyMats.push(steamDome);
+  const sdBand = new THREE.Mesh(new THREE.TorusGeometry(0.365, 0.035, 8, 24), M.gold); sdBand.rotation.x = Math.PI / 2; sdBand.position.set(0.15, 2.79, 0); body.add(sdBand);
+  const sandDome = cyl(0.44, 0.48, 0.62, M.cream, 1.25, 2.95, 0, body); parts.sandDome = sandDome;
+  const sdRim = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 26), M.gold); sdRim.rotation.x = Math.PI / 2; sdRim.position.set(1.25, 3.27, 0); body.add(sdRim);
+  const sdBase = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.045, 8, 26), M.brass); sdBase.rotation.x = Math.PI / 2; sdBase.position.set(1.25, 2.68, 0); body.add(sdBase);
+  const sandTop = cyl(0.4, 0.4, 0.07, M.sandTop, 1.25, 3.28, 0, body); parts.sandTop = sandTop;
+  const bellG = new THREE.Group(); bellG.position.set(2.15, 2.6, 0.55); body.add(bellG);
   box(0.06, 0.6, 0.06, M.gold, -0.22, 0.2, 0, bellG); box(0.06, 0.6, 0.06, M.gold, 0.22, 0.2, 0, bellG); box(0.55, 0.06, 0.06, M.gold, 0, 0.5, 0, bellG);
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.3, 0.42, 18, 1, true), M.gold); bell.position.y = 0.05; bell.castShadow = true; bellG.add(bell);
   cyl(0.1, 0.1, 0.08, M.gold, 0, 0.3, 0, bellG);
-  const cab = box(1.9, 2.15, 1.95, o.main, -1.95, 1.95, 0, g); parts.bodyMats.push(cab); parts.cab = cab; inkEdges(cab, 0.3);
+  const cab = box(1.9, 2.15, 1.95, o.main, -1.95, 1.95, 0, body); parts.bodyMats.push(cab); parts.cab = cab; inkEdges(cab, 0.3);
   { const rg = new THREE.CylinderGeometry(1.05, 1.05, 2.2, 14, 1, false, 0, Math.PI); rg.scale(0.28, 1, 1); // shallow barrel curve
-    const roof = new THREE.Mesh(rg, M.roofBlue); roof.rotation.z = Math.PI / 2; roof.position.set(-1.95, 3.02, 0); roof.castShadow = true; g.add(roof); } // curved cab roof (round-6b: was a flat slab)
+    const roof = new THREE.Mesh(rg, M.roofBlue); roof.rotation.z = Math.PI / 2; roof.position.set(-1.95, 3.02, 0); roof.castShadow = true; body.add(roof); } // curved cab roof (round-6b: was a flat slab)
   // cab panel mouldings (red loco reads panelled in the ref)
-  for (const px of [-2.55, -1.35]) { const pm = box(1.05, 0.78, 0.03, o.panel, px, 1.28, (o.winZ > 0 ? 1 : -1) * 0.99, g); pm.castShadow = false; } // round-8: mouldings moved fully BELOW the window hole (span y 0.89–1.67 vs hole bottom 1.795) — at the old y they blocked the hole's lower corners and read as the dark slab under the rival's face
+  for (const px of [-2.55, -1.35]) { const pm = box(1.05, 0.78, 0.03, o.panel, px, 1.28, (o.winZ > 0 ? 1 : -1) * 0.99, body); pm.castShadow = false; } // round-8: mouldings moved fully BELOW the window hole (span y 0.89–1.67 vs hole bottom 1.795) — at the old y they blocked the hole's lower corners and read as the dark slab under the rival's face
   // ROUND 8: the window is a REAL OPENING — cab-side wall panel with an arched HOLE punched in it,
   // a near-black interior plate behind the hole, and a gold trim RING. A character standing in the
   // hole is occluded by the wall outside the arch → he reads as INSIDE the cab leaning out, not as
@@ -357,41 +402,47 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   const holeCx = o.winZ > 0 ? 0.15 : -0.15; // shape-local x of the hole centre (panel is Y-flipped on −z faces, which mirrors x back)
   const wallShape = new THREE.Shape(); wallShape.moveTo(-0.95, -1.075); wallShape.lineTo(0.95, -1.075); wallShape.lineTo(0.95, 1.075); wallShape.lineTo(-0.95, 1.075); wallShape.closePath();
   wallShape.holes.push(archPathAt(holeCx, 0.47, 1.0, 1.25));
-  const wall = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 20), o.main); wall.position.set(-1.95, 1.95, o.winZ); if (o.winZ < 0) wall.rotation.y = Math.PI; wall.receiveShadow = true; g.add(wall); parts.win = wall;
-  const interior = archWindow(1.34, 1.6, cabInteriorM); interior.position.set(-1.8, 2.42, o.winZ * 0.99); if (o.winZ < 0) interior.rotation.y = Math.PI; g.add(interior);
+  const wall = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 20), o.main); wall.position.set(-1.95, 1.95, o.winZ); if (o.winZ < 0) wall.rotation.y = Math.PI; wall.receiveShadow = true; body.add(wall); parts.win = wall;
+  const interior = archWindow(1.34, 1.6, cabInteriorM); interior.position.set(-1.8, 2.42, o.winZ * 0.99); if (o.winZ < 0) interior.rotation.y = Math.PI; body.add(interior);
   const trimShape = archShapeAt(holeCx, 0.47, 1.18, 1.43); trimShape.holes.push(archPathAt(holeCx, 0.47, 1.0, 1.25));
-  const winTrim = new THREE.Mesh(new THREE.ShapeGeometry(trimShape, 20), M.gold); winTrim.position.set(-1.95, 1.95, o.winZ * 1.006); if (o.winZ < 0) winTrim.rotation.y = Math.PI; g.add(winTrim);
-  const sill = box(1.26, 0.07, 0.12, o.dark, -1.8, 1.78, o.winZ * 1.01, g); sill.castShadow = false; // sill ledge the rival's shoulders rest behind
-  if (o.label) { const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.9), new THREE.MeshBasicMaterial({ map: textTex(144, 196, (c) => { c.clearRect(0, 0, 144, 196); c.fillStyle = '#e8a91c'; c.font = 'bold 150px Georgia,serif'; c.textAlign = 'center'; c.fillText(o.label, 72, 158); }), transparent: true })); lab.position.set(-1.82, 1.36, o.winZ * 1.045); if (o.winZ < 0) lab.rotation.y = Math.PI; g.add(lab); parts.label = lab; } // round-8: gold "1" back UNDER the window like the ref (round-7's left-panel spot fell out of the 3b frame / behind the moulding) — z pushed proud of the panel mouldings so it cannot be occluded
-  const cow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.7, 3, 1), new THREE.MeshStandardMaterial({ map: redTex, roughness: 0.6 })); cow.rotation.x = Math.PI / 2; cow.rotation.y = Math.PI; cow.scale.set(1, 0.75, 1); cow.position.set(3.6, 0.55, 0); cow.castShadow = true; g.add(cow);
-  const cylBlock = cyl(0.34, 0.34, 2.0, o.main, 2.9, 0.62, 0, g); cylBlock.rotation.x = Math.PI / 2; parts.bodyMats.push(cylBlock);
-  const wPos = [[1.0, 0.8, 0.8], [-1.35, 0.66, 0.66], [2.95, 0.4, 0.4]];
-  for (const [wx, wr, wy] of wPos) for (const wz of [-0.82, 0.82]) { const w = makeWheel(wr, o.wheel, o.spoke); w.position.set(wx, wy, wz); g.add(w); parts.wheels.push(w); }
-  const rod = box(2.6, 0.09, 0.06, M.steel, 0.35, 0.6, 1.0, g); parts.rod = rod;
+  const winTrim = new THREE.Mesh(new THREE.ShapeGeometry(trimShape, 20), M.gold); winTrim.position.set(-1.95, 1.95, o.winZ * 1.006); if (o.winZ < 0) winTrim.rotation.y = Math.PI; body.add(winTrim);
+  const sill = box(1.26, 0.07, 0.12, o.dark, -1.8, 1.78, o.winZ * 1.01, body); sill.castShadow = false; // sill ledge the rival's shoulders rest behind
+  if (o.label) { const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.9), new THREE.MeshBasicMaterial({ map: textTex(144, 196, (c) => { c.clearRect(0, 0, 144, 196); c.fillStyle = '#e8a91c'; c.font = 'bold 150px Georgia,serif'; c.textAlign = 'center'; c.fillText(o.label, 72, 158); }), transparent: true })); lab.position.set(-1.82, 1.36, o.winZ * 1.045); if (o.winZ < 0) lab.rotation.y = Math.PI; body.add(lab); parts.label = lab; } // round-8: gold "1" back UNDER the window like the ref (round-7's left-panel spot fell out of the 3b frame / behind the moulding) — z pushed proud of the panel mouldings so it cannot be occluded
+  const cow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.7, 3, 1), new THREE.MeshStandardMaterial({ map: redTex, roughness: 0.6 })); cow.rotation.x = Math.PI / 2; cow.rotation.y = Math.PI; cow.scale.set(1, 0.75, 1); cow.position.set(3.6, 0.62, 0); cow.castShadow = true; body.add(cow);
+  const cylBlock = cyl(0.34, 0.34, 2.0, o.main, 2.9, 0.62, 0, body); cylBlock.rotation.x = Math.PI / 2; parts.bodyMats.push(cylBlock);
+  // ROUND 9: wheels CENTRED on the rails (z ±0.72, was ±0.82 — they rode beside the rails),
+  // axles at RAIL_TOP + r so the tread rests on the head; far-side wheels flipped (flange in).
+  const wPos = [[1.0, 0.8, RAIL_TOP + 0.8], [-1.35, 0.66, RAIL_TOP + 0.66], [2.95, 0.4, RAIL_TOP + 0.4]];
+  for (const [wx, wr, wy] of wPos) for (const wz of [-0.72, 0.72]) { const w = makeWheel(wr, o.wheel, o.spoke, wz < 0); w.position.set(wx, wy, wz); g.add(w); parts.wheels.push(w);
+    const cb = contactShadow(g, wr * 1.5, 0.36, wx, wz, 0.5); cb.position.y = RAIL_TOP + 0.007; } // dark touch patch where the tread meets the head
+  const rod = box(2.6, 0.09, 0.06, M.steel, 0.35, 0.6, (o.winZ > 0 ? 1 : -1) * 0.86, g); parts.rod = rod; parts.rodZ = (o.winZ > 0 ? 1 : -1) * 0.86; // rod on the display side (red's is −z, facing the shot-3 camera — was fixed +z, i.e. on red's far side)
   const pipeMat = o.pipeMat || M.copper;
-  const p1 = pipeRun([[1.32, 2.78, 0.42], [1.58, 2.15, 0.8], [1.58, 1.35, 0.87], [1.66, 0.55, 0.85], [1.8, 0.34, 0.8]], pipeMat, 0.032); g.add(p1);
-  const p2 = pipeRun([[1.08, 2.78, 0.42], [0.55, 2.0, 0.84], [-0.35, 1.3, 0.87], [-0.95, 0.55, 0.85], [-0.8, 0.34, 0.8]], pipeMat, 0.028); g.add(p2);
+  // pipes live in the BODY group (their tops bolt to the lifted dome) but their feet must still
+  // land at the rail — so the lower points are stretched down in body space: the mouths end at
+  // body-local 0.02 = world 0.34, just above the rail head, exactly where they always landed.
+  const p1 = pipeRun([[1.32, 2.78, 0.42], [1.58, 2.15, 0.8], [1.58, 1.35, 0.87], [1.66, 0.42, 0.85], [1.8, 0.02, 0.8]], pipeMat, 0.032); body.add(p1);
+  const p2 = pipeRun([[1.08, 2.78, 0.42], [0.55, 2.0, 0.84], [-0.35, 1.3, 0.87], [-0.95, 0.42, 0.85], [-0.8, 0.02, 0.8]], pipeMat, 0.028); body.add(p2);
   parts.pipes = [p1, p2]; parts.pipeMat = pipeMat;
   // ROUND 8 X-ray overlay: BOLD cream pipe tubes (r 0.085/0.075 vs the copper 0.032) on the same
   // paths — in the ref X-ray the fat glowing pipe IS the hero element; the thin copper swap was unreadable.
-  const px1 = pipeRun([[1.32, 2.78, 0.42], [1.58, 2.15, 0.8], [1.58, 1.35, 0.87], [1.66, 0.55, 0.85], [1.8, 0.34, 0.8]], M.pipeGlow, 0.085); px1.castShadow = false; px1.visible = false; g.add(px1);
-  const px2 = pipeRun([[1.08, 2.78, 0.42], [0.55, 2.0, 0.84], [-0.35, 1.3, 0.87], [-0.95, 0.55, 0.85], [-0.8, 0.34, 0.8]], M.pipeGlow, 0.075); px2.castShadow = false; px2.visible = false; g.add(px2);
+  const px1 = pipeRun([[1.32, 2.78, 0.42], [1.58, 2.15, 0.8], [1.58, 1.35, 0.87], [1.66, 0.42, 0.85], [1.8, 0.02, 0.8]], M.pipeGlow, 0.085); px1.castShadow = false; px1.visible = false; body.add(px1);
+  const px2 = pipeRun([[1.08, 2.78, 0.42], [0.55, 2.0, 0.84], [-0.35, 1.3, 0.87], [-0.95, 0.42, 0.85], [-0.8, 0.02, 0.8]], M.pipeGlow, 0.075); px2.castShadow = false; px2.visible = false; body.add(px2);
   parts.pipesXray = [px1, px2];
   parts.nodes = []; parts.halos = [];
   const haloTex = blobTex('rgba(255,190,80,0.85)', 'rgba(255,150,30,0)');
   for (const [nx, ny, nz] of [[1.59, 1.5, 0.88], [1.60, 1.05, 0.88], [1.64, 0.62, 0.87], [-0.30, 1.15, 0.88], [-0.80, 0.66, 0.87]]) {
-    const nd = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), M.pipeGlow.clone()); nd.material.color.set(0xffc46a); nd.material.emissive.set(0xff9a1e); nd.position.set(nx, ny, nz); g.add(nd); parts.nodes.push(nd);
-    const hs = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); hs.position.set(nx, ny, nz + 0.06); hs.scale.set(0.42, 0.42, 1); g.add(hs); parts.halos.push(hs);
+    const nd = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), M.pipeGlow.clone()); nd.material.color.set(0xffc46a); nd.material.emissive.set(0xff9a1e); nd.position.set(nx, ny, nz); body.add(nd); parts.nodes.push(nd);
+    const hs = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); hs.position.set(nx, ny, nz + 0.06); hs.scale.set(0.42, 0.42, 1); body.add(hs); parts.halos.push(hs);
   }
   const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 4.9, 14, 4), new THREE.MeshBasicMaterial({ color: 0x7fd4ff, wireframe: true, transparent: true, opacity: 0.35 }));
-  wire.rotation.z = Math.PI / 2; wire.position.set(1.15, 1.98, 0); wire.visible = false; g.add(wire); parts.wire = wire;
+  wire.rotation.z = Math.PI / 2; wire.position.set(1.15, 1.98, 0); wire.visible = false; body.add(wire); parts.wire = wire;
   const inner = new THREE.Group();
   const core = cyl(0.42, 0.42, 3.4, M.xray, 1.15, 1.98, 0, inner); core.rotation.z = Math.PI / 2; core.castShadow = false;
   for (let i = 0; i < 4; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.03, 8, 28), new THREE.MeshBasicMaterial({ color: 0x35b6ff, transparent: true, opacity: 0.4 })); ring.rotation.y = Math.PI / 2; ring.position.set(0.1 + i * 0.75, 1.98, 0); inner.add(ring); }
   const firebox = box(0.8, 0.9, 0.9, new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: 0.5 }), 3.0, 1.9, 0, inner); firebox.castShadow = false;
   const scan = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.035, 8, 32), new THREE.MeshBasicMaterial({ color: 0xaef, transparent: true, opacity: 0 }));
   scan.rotation.y = Math.PI / 2; scan.position.set(0, 1.98, 0); inner.add(scan); parts.scan = scan;
-  inner.visible = false; g.add(inner); parts.xrayInner = inner;
+  inner.visible = false; body.add(inner); parts.xrayInner = inner;
   contactShadow(g, 7.6, 3.4, 0.2, 0, 0.42); // grounded contact shadow under the loco
   g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) parts.xrayMats.push(m); });
   parts.xrayMats = parts.xrayMats.filter(m => !parts.nodes.includes(m) && !parts.pipes.includes(m) && !parts.pipesXray.includes(m)); // round-8: the bold X-ray pipe overlay must NOT be material-swapped away
@@ -399,27 +450,28 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
 }
 // coupling rod MUST stay pinned through the driver + mid wheel crank pins (round-7 contact rule):
 // rod centre/length/angle are solved from the pins' RENDERED positions every frame it is called.
-const _pv = new THREE.Vector3();
-function syncRod(P) { const a = P.wheels[1], b = P.wheels[3]; if (!a || !b || !P.rod) return;
-  const pa = _pv.copy(a.userData.pin.position).applyEuler(a.rotation).add(a.position).clone();
-  const pb = b.userData.pin.position.clone().applyEuler(b.rotation).add(b.position);
-  P.rod.position.set((pa.x + pb.x) / 2, (pa.y + pb.y) / 2, 0.93);
-  const dx = pb.x - pa.x, dy = pb.y - pa.y; P.rod.rotation.z = Math.atan2(dy, dx); P.rod.scale.x = Math.hypot(dx, dy) / 2.6; }
+function syncRod(P) { // rod rides on the crank pins of the two coupled wheels on the loco's
+  // DISPLAY side (blue: +z, red: −z) — pin positions come from the wheels' spinner angles.
+  const idx = P.rodZ > 0 ? [1, 3] : [0, 2], a = P.wheels[idx[0]], b = P.wheels[idx[1]]; if (!a || !b || !P.rod) return;
+  const pinW = (w) => { const th = w.userData.spinner.rotation.z; return [w.position.x + Math.cos(th) * w.userData.pinR, w.position.y + Math.sin(th) * w.userData.pinR]; };
+  const pa = pinW(a), pb = pinW(b);
+  P.rod.position.set((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, P.rodZ);
+  const dx = pb[0] - pa[0], dy = pb[1] - pa[1]; P.rod.rotation.z = Math.atan2(dy, dx); P.rod.scale.x = Math.hypot(dx, dy) / 2.6; }
 const blue = makeLoco({ main: M.teal, dark: M.tealDark, panel: M.tealDark, wheel: M.teal, spoke: 0x2e7ea6, winZ: 0.99, pipeMat: M.copper });
 const red = makeLoco({ main: M.red, dark: M.black, panel: M.redDark, wheel: M.red, spoke: 0xc03028, label: '1', pipeMat: M.copper, winZ: -0.99 });
-red.group.position.set(-17, 0, 3.6); red.group.scale.setScalar(1.14);
+red.group.position.set(-17, -0.043, 3.6); red.group.scale.setScalar(1.14); // round-9: the 1.14 scale would lift red's wheel bottoms 0.043 off the rail head (its local datum scales with it) — the group drops by exactly that so red's treads rest on RAIL_TOP too
 { // red tender with coal heap
   const t = new THREE.Group(); t.position.set(-5.6, 0, 0); red.group.add(t);
   const tb = box(3.4, 1.5, 1.95, M.red, 0, 1.45, 0, t); inkEdges(tb, 0.3);
   for (let i = 0; i < 14; i++) { const c = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24 + srand() * 0.16, 0), M.coal); c.position.set(-1.4 + srand() * 2.8, 2.25 + srand() * 0.22, -0.7 + srand() * 1.4); c.castShadow = true; t.add(c); }
-  for (const [wx, wz] of [[-1.1, -0.82], [1.1, -0.82], [-1.1, 0.82], [1.1, 0.82]]) { const w = makeWheel(0.42, M.red, 0xa8232a); w.position.set(wx, 0.42, wz); t.add(w); }
+  for (const [wx, wz] of [[-1.1, -0.72], [1.1, -0.72], [-1.1, 0.72], [1.1, 0.72]]) { const w = makeWheel(0.42, M.red, 0xa8232a, wz < 0); w.position.set(wx, RAIL_TOP + 0.42, wz); t.add(w); const cb = contactShadow(t, 0.63, 0.36, wx, wz, 0.5); cb.position.y = RAIL_TOP + 0.007; }
 }
 const cars = new THREE.Group(); scene.add(cars);
 for (let i = 0; i < 3; i++) {
   const car = new THREE.Group(); car.position.set(-7.6 - i * 4.6, 0, 0); cars.add(car);
   const b = box(4.2, 2.0, 2.0, new THREE.MeshStandardMaterial({ map: woodTex('#9c5a30', '#6e3d1c', '#bd7c44', 6), roughness: 0.85 }), 0, 1.75, 0, car); inkEdges(b, 0.3);
   box(4.4, 0.14, 2.2, M.black, 0, 2.85, 0, car);
-  for (const [wx, wz] of [[-1.4, -0.82], [1.4, -0.82], [-1.4, 0.82], [1.4, 0.82]]) { const w = makeWheel(0.42, M.black, 0x23242a); w.position.set(wx, 0.42, wz); car.add(w); }
+  for (const [wx, wz] of [[-1.4, -0.72], [1.4, -0.72], [-1.4, 0.72], [1.4, 0.72]]) { const w = makeWheel(0.42, M.black, 0x23242a, wz < 0); w.position.set(wx, RAIL_TOP + 0.42, wz); car.add(w); const cb = contactShadow(car, 0.63, 0.36, wx, wz, 0.5); cb.position.y = RAIL_TOP + 0.007; }
 }
 
 // ---- EFFECTS: sand stream (arc), dome glow, steam, dust motes ----
@@ -431,30 +483,68 @@ const sandPts = (() => {
   pts.userData = { ph, n }; scene.add(pts); return pts;
 })();
 const domeGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: blobTex('rgba(255,214,130,0.9)', 'rgba(255,170,60,0)'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
-domeGlow.position.set(1.25, 3.42, 0.58); domeGlow.scale.set(1.15, 0.8, 1); scene.add(domeGlow);
+domeGlow.position.set(1.25, 3.74, 0.58); domeGlow.scale.set(1.15, 0.8, 1); scene.add(domeGlow); // round-9: lifted with the dome
 
-const domeLight = new THREE.PointLight(0xffc36a, 0, 6); domeLight.position.set(1.25, 3.6, 0.6); scene.add(domeLight);
+const domeLight = new THREE.PointLight(0xffc36a, 0, 6); domeLight.position.set(1.25, 3.92, 0.6); scene.add(domeLight);
 const smokeTexC = blobTex('rgba(255,255,255,0.8)', 'rgba(255,255,255,0)');
 const smokes = [];
 for (let i = 0; i < 10; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, transparent: true, opacity: 0, depthWrite: false })); scene.add(s); smokes.push(s); }
 const domePuff = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, color: 0xf3e2b8, transparent: true, opacity: 0, depthWrite: false })); // round-8: sand-dust puff where the stream lands (the ref shows a pale dust burst at the dome mouth)
-domePuff.position.set(1.25, 3.48, 0.3); scene.add(domePuff);
+domePuff.position.set(1.25, 3.80, 0.3); scene.add(domePuff); // round-9: at the lifted dome mouth
 // ROUND 8: dust motes DELETED — the additive points hanging in the air were the floating
 // glowing dots that made every frame read as a blurred painting (Abid's verdict).
 
-// ---- SEGMENTED CHARACTERS: head / torso / arms / legs as separate pivoted layers ----
+// ---- CHARACTERS — ROUND 9: REAL 3D (the flat-card method is RETIRED — on the train the
+// billboard read as a paper pasted on, Abid's words). Every character is meshes now: a
+// volumetric head (white sphere + a face shell hugging it + a dark backing sphere that
+// leaves the ink rim), a textured 3D torso, jointed capsule limbs, a 3D cap, a 3D sack.
+// They cast real shadows, are occluded by the dome/boiler/cab correctly, and read in the
+// round from every camera angle. The rig interface (grp/headG/armL/armR/legL/legR/sack,
+// aimArm two-bone IK) is unchanged, so the shot choreography carries over.
 function partTex(w, h, draw) { return textTex(w, h, (g) => { g.clearRect(0, 0, w, h); draw(g); }); }
-function part(tex, w, h, px, py, parent, pivotTop = true) { // plane with pivot at its top-centre (or centre)
-  const geo = new THREE.PlaneGeometry(w, h); if (pivotTop) geo.translate(0, -h / 2, 0);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  m.position.set(px, py, 0); m.renderOrder = 6; parent.add(m); return m;
+const skinM = new THREE.MeshStandardMaterial({ color: 0xf7f2e7, roughness: 0.5 });
+const inkM = new THREE.MeshStandardMaterial({ color: 0x1c1420, roughness: 0.65 });
+function mesh(geo, mat, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; if (parent) parent.add(m); return m; }
+function faceShell(r, tex) { // the painted face on a spherical shell that hugs the head — features stay wrapped on the round head
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 1.0, 1.95), new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.08, roughness: 0.55 }));
+  m.castShadow = false; return m;
 }
-function inkHeadBase(g, cx, cy, r) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 11; g.strokeStyle = '#1c1420'; g.stroke(); }
-function capBlueDraw(g, cx, cy, r) {
-  g.fillStyle = '#2b4a73'; g.beginPath(); g.arc(cx, cy - r * 0.12, r * 1.02, Math.PI * 1.02, Math.PI * 1.98); g.closePath(); g.fill(); g.lineWidth = 8; g.strokeStyle = '#1c1420'; g.stroke();
-  g.fillStyle = '#223d61'; g.beginPath(); g.ellipse(cx + r * 0.18, cy - r * 0.62, r * 1.12, r * 0.2, 0.06, 0, 7); g.fill(); g.stroke();
-  g.strokeStyle = '#8a6420'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy - r * 0.12, r * 1.0, Math.PI * 1.15, Math.PI * 1.85); g.stroke();
-  for (const dx of [-r * 0.34, r * 0.3]) { g.beginPath(); g.arc(cx + dx, cy - r * 0.78, r * 0.21, 0, 7); g.fillStyle = '#bfe3ea'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#8a6420'; g.stroke(); }
+function makeHead(r, faceTex, capBuild) { // grp origin at the head centre
+  const grp = new THREE.Group();
+  mesh(new THREE.SphereGeometry(r * 1.075, 24, 18), inkM, 0, 0, -0.05 * (r / 0.34), grp); // dark backing sphere — leaves the heavy ink rim around the silhouette (and reads as hair from behind)
+  mesh(new THREE.SphereGeometry(r, 28, 22), skinM, 0, 0, 0, grp);
+  const face = faceShell(r * 1.03, faceTex); grp.add(face);
+  if (capBuild) capBuild(grp, r);
+  return { grp, faceMat: face.material };
+}
+function engCap(grp, r) { // navy cap + brim + brass goggles — geometry, not a drawing
+  const navy = new THREE.MeshStandardMaterial({ color: 0x2b4a73, roughness: 0.6 });
+  const dome = mesh(new THREE.SphereGeometry(r * 1.06, 24, 12, 0, Math.PI * 2, 0, 1.62), navy, 0, r * 0.16, 0, grp); dome.rotation.x = -0.1;
+  const brim = mesh(new THREE.CylinderGeometry(r * 0.92, r * 0.92, 0.035, 20, 1, false, -0.95, 1.9), navy, 0, r * 0.24, r * 0.30, grp); brim.rotation.x = 0.18; brim.scale.set(1, 1, 1.3);
+  for (const dx of [-0.34, 0.32]) { mesh(new THREE.TorusGeometry(r * 0.21, r * 0.05, 8, 18), M.brass, r * dx, r * 0.54, r * 0.93, grp);
+    mesh(new THREE.CircleGeometry(r * 0.19, 18), new THREE.MeshStandardMaterial({ color: 0xbfe3ea, roughness: 0.15, metalness: 0.4 }), r * dx, r * 0.54, r * 0.945, grp); }
+  mesh(new THREE.BoxGeometry(r * 0.45, r * 0.06, r * 0.04), M.brass, 0, r * 0.54, r * 0.90, grp); // goggle bridge
+}
+function rivCap(grp, r) { // black cap + red band + gold buckle + brim — geometry
+  const black = new THREE.MeshStandardMaterial({ color: 0x191b20, roughness: 0.55 });
+  const dome = mesh(new THREE.SphereGeometry(r * 1.05, 24, 12, 0, Math.PI * 2, 0, 1.55), black, 0, r * 0.30, 0, grp); dome.scale.y = 0.85; dome.rotation.x = -0.08;
+  mesh(new THREE.CylinderGeometry(r * 1.06, r * 1.08, r * 0.26, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xb3232e, roughness: 0.6, side: THREE.DoubleSide }), 0, r * 0.48, 0, grp); // red band
+  mesh(new THREE.BoxGeometry(r * 0.22, r * 0.17, r * 0.05), M.gold, 0, r * 0.48, r * 1.03, grp); // buckle
+  const brim = mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.95, 0.035, 20, 1, false, -0.95, 1.9), black, 0, r * 0.36, r * 0.30, grp); brim.rotation.x = 0.16; brim.scale.set(1, 1, 1.3);
+}
+function makeArm3D(sleeveMat, foreMat, handMat, parent, sx, sy, z) { // shoulder grp -> upper arm (capsule); elbow grp -> forearm + hand. Same segment lengths as the old rig (0.32 / 0.38) so aimArm's IK constants still hold.
+  const grp = new THREE.Group(); grp.position.set(sx, sy, z); parent.add(grp);
+  mesh(new THREE.CapsuleGeometry(0.062, 0.20, 4, 10), sleeveMat, 0, -0.16, 0, grp);
+  const foreG = new THREE.Group(); foreG.position.set(0, -0.32, 0); grp.add(foreG);
+  mesh(new THREE.CapsuleGeometry(0.045, 0.24, 4, 10), foreMat, 0, -0.17, 0, foreG);
+  mesh(new THREE.SphereGeometry(0.068, 12, 10), handMat, 0, -0.37, 0, foreG);
+  return { grp, foreG };
+}
+function makeLeg3D(parent, x) { // hip grp -> leg capsule + shoe; foot lands at grp-local y −0.8
+  const g = new THREE.Group(); g.position.set(x, 0.8, 0); parent.add(g);
+  mesh(new THREE.CapsuleGeometry(0.052, 0.58, 4, 10), inkM, 0, -0.38, 0, g);
+  mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), inkM, 0, -0.765, 0.05, g);
+  return g;
 }
 function engFace(g, cx, cy, r, blink) {
   g.strokeStyle = '#1c1420'; g.lineCap = 'round';
@@ -462,103 +552,95 @@ function engFace(g, cx, cy, r, blink) {
   else { g.lineWidth = 9; for (const dx of [-r * 0.36, r * 0.36]) { g.beginPath(); g.moveTo(cx + dx - r * 0.2, cy + r * 0.02); g.lineTo(cx + dx + r * 0.2, cy + r * 0.06); g.stroke(); g.beginPath(); g.arc(cx + dx, cy + r * 0.14, r * 0.07, 0, 7); g.fillStyle = '#1c1420'; g.fill(); } }
   g.lineWidth = 7; g.beginPath(); g.arc(cx, cy + r * 0.3, r * 0.2, Math.PI * 0.25, Math.PI * 0.7); g.stroke();
 }
-const engHeadOpen = partTex(256, 256, (g) => { inkHeadBase(g, 128, 138, 104); capBlueDraw(g, 128, 138, 104); engFace(g, 128, 138, 104, false); });
-const engHeadBlink = partTex(256, 256, (g) => { inkHeadBase(g, 128, 138, 104); capBlueDraw(g, 128, 138, 104); engFace(g, 128, 138, 104, true); });
-const engTorsoTex = partTex(220, 240, (g) => {
-  g.fillStyle = '#3a6ea8'; g.beginPath(); g.roundRect(30, 6, 160, 226, 20); g.fill(); g.lineWidth = 8; g.strokeStyle = '#1c1420'; g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 3.4; for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(30 + i * 160 / 6, 14); g.lineTo(30 + i * 160 / 6, 224); g.stroke(); }
-  g.fillStyle = '#d9d9d9'; g.fillRect(52, 60, 14, 150); g.fillRect(154, 60, 14, 150); // overall straps shading
+// engineer face for the head shell — the same ink features (engFace), now wrapped on a sphere
+const engFaceOpenTex = partTex(512, 384, (g) => { for (const s of [-1, 1]) { g.fillStyle = 'rgba(233,183,150,0.16)'; g.beginPath(); g.ellipse(256 + s * 106, 238, 55, 30, 0, 0, 7); g.fill(); } engFace(g, 256, 200, 150, false); });
+const engFaceBlinkTex = partTex(512, 384, (g) => { engFace(g, 256, 200, 150, true); });
+// pinstripe overall texture for the 3D torso (canvas centre = chest, via texture offset)
+const engTorsoTex3 = partTex(512, 256, (g) => {
+  g.fillStyle = '#3a6ea8'; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 5; for (let x = 16; x < 512; x += 32) { g.beginPath(); g.moveTo(x, 6); g.lineTo(x, 250); g.stroke(); }
+  g.fillStyle = 'rgba(217,217,217,0.92)'; g.fillRect(196, 34, 26, 196); g.fillRect(290, 34, 26, 196); // overall straps
+  g.fillStyle = '#1c1420'; for (const y of [76, 126, 176]) { g.beginPath(); g.arc(256, y, 6, 0, 7); g.fill(); }
+  const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, 'rgba(0,0,0,0.32)'); gr.addColorStop(0.25, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.32)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256); // flanks shade (canvas edges wrap to the torso's sides)
 });
-const engScarfTex = partTex(160, 110, (g) => {
-  g.fillStyle = '#f2b705'; g.beginPath(); g.moveTo(16, 8); g.lineTo(144, 8); g.lineTo(96, 62); g.lineTo(112, 102); g.lineTo(66, 78); g.lineTo(52, 104); g.lineTo(48, 56); g.closePath(); g.fill(); g.lineWidth = 6; g.strokeStyle = '#1c1420'; g.stroke();
+engTorsoTex3.wrapS = THREE.RepeatWrapping; engTorsoTex3.offset.x = 0.5; // cylinder u=0 faces +z; offset puts the canvas centre (straps/buttons) on the chest
+const sackTex3 = partTex(512, 256, (g) => {
+  g.fillStyle = '#c9a05e'; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = 'rgba(90,64,28,0.4)'; g.lineWidth = 3; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(0, 16 + i * 28); g.lineTo(512, 10 + i * 28); g.stroke(); }
+  g.strokeStyle = 'rgba(90,64,28,0.25)'; g.lineWidth = 2; for (let i = 0; i < 26; i++) { g.beginPath(); const x = srand() * 512; g.moveTo(x, 0); g.lineTo(x + 8, 256); g.stroke(); }
+  g.fillStyle = '#4a3418'; g.font = 'bold 64px Arial'; g.textAlign = 'center'; g.fillText('SAND', 256, 118); g.font = 'bold 38px Arial'; g.fillText('100 LBS', 256, 172);
+  const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(0.3, 'rgba(0,0,0,0)'); gr.addColorStop(0.7, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
 });
-// round-7: arms are TWO segments (upper + forearm on an elbow pivot) — hands can bend, reach and grip
-const engArmUpTex = partTex(90, 150, (g) => {
-  g.fillStyle = '#3a6ea8'; g.beginPath(); g.roundRect(24, 2, 42, 72, 12); g.fill(); g.lineWidth = 6; g.strokeStyle = '#1c1420'; g.stroke();
-  g.strokeStyle = '#1c1420'; g.lineWidth = 15; g.lineCap = 'round'; g.beginPath(); g.moveTo(45, 66); g.lineTo(45, 140); g.stroke();
-});
-const engArmForeTex = partTex(90, 170, (g) => {
-  g.strokeStyle = '#1c1420'; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(45, 8); g.lineTo(45, 128); g.stroke();
-  g.beginPath(); g.arc(45, 146, 17, 0, 7); g.fillStyle = '#1c1420'; g.fill();
-});
-function makeArm2(upTex, foreTex, parent, sx, sy, z) { // shoulder group -> upper arm; elbow group at its end -> forearm + hand
-  const grp = new THREE.Group(); grp.position.set(sx, sy, z); parent.add(grp);
-  part(upTex, 0.2, 0.34, 0, 0, grp);
-  const foreG = new THREE.Group(); foreG.position.set(0, -0.32, 0.004); grp.add(foreG);
-  part(foreTex, 0.2, 0.38, 0, 0, foreG);
-  return { grp, foreG };
+sackTex3.wrapS = THREE.RepeatWrapping; sackTex3.offset.x = 0.25; // a sphere's front (+z) samples u=0.25 — the label lands on the sack's chest
+function makeSack() { // a real cloth sack: lumpy rounded body + tied neck. Grp origin = top centre; the mouth the stream is measured from sits at local (0,−0.63,0), as before.
+  const g = new THREE.Group();
+  const geo = new THREE.SphereGeometry(0.30, 20, 16);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) { const j = 1 + 0.045 * Math.sin(i * 12.9898) * Math.sin(i * 78.233); pos.setXYZ(i, pos.getX(i) * j, pos.getY(i) * j, pos.getZ(i) * j); }
+  geo.computeVertexNormals();
+  const b = mesh(geo, new THREE.MeshStandardMaterial({ map: sackTex3, roughness: 0.95 }), 0, -0.33, 0, g); b.scale.set(1, 1.05, 0.62);
+  const tieM = new THREE.MeshStandardMaterial({ color: 0xa8823f, roughness: 0.95 });
+  mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.13, 12), tieM, 0, -0.015, 0, g);
+  const knot = mesh(new THREE.TorusGeometry(0.065, 0.026, 8, 14), tieM, 0, 0.05, 0, g); knot.rotation.x = 1.2;
+  return g;
 }
-const engLegTex = partTex(100, 300, (g) => { // ONE leg (round-7: legs are separate groups — stance + knee-level offsets per foot)
-  g.strokeStyle = '#1c1420'; g.lineWidth = 14; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(50, 8); g.lineTo(46, 262); g.stroke();
-  g.fillStyle = '#1c1420'; g.beginPath(); g.ellipse(38, 278, 25, 10, 0, 0, 7); g.fill();
-});
-const sackTex = partTex(220, 260, (g) => {
-  g.save(); g.translate(110, 128); g.rotate(0.1);
-  g.fillStyle = '#c9a05e'; g.beginPath(); g.roundRect(-84, -112, 168, 224, 18); g.fill(); g.lineWidth = 8; g.strokeStyle = '#1c1420'; g.stroke();
-  g.strokeStyle = 'rgba(90,64,28,0.5)'; g.lineWidth = 3; for (let i = 0; i < 7; i++) { g.beginPath(); g.moveTo(-78, -70 + i * 28); g.lineTo(78, -76 + i * 28); g.stroke(); }
-  g.fillStyle = '#4a3418'; g.font = 'bold 52px Arial'; g.textAlign = 'center'; g.fillText('SAND', 0, -16); g.font = 'bold 30px Arial'; g.fillText('100 LBS', 0, 30); g.restore();
-});
 function makeEngineer() {
   const grp = new THREE.Group(); scene.add(grp);
-  const legL = new THREE.Group(); legL.position.set(-0.13, 0.8, -0.002); grp.add(legL); part(engLegTex, 0.26, 0.8, 0, 0, legL);
-  const legR = new THREE.Group(); legR.position.set(0.14, 0.8, 0.002); grp.add(legR); part(engLegTex, 0.26, 0.8, 0, 0, legR);
-  const torso = part(engTorsoTex, 0.58, 0.63, 0, 1.4, grp);
-  const scarf = part(engScarfTex, 0.42, 0.29, 0.02, 1.42, grp); scarf.position.z = 0.012;
-  const headG = new THREE.Group(); headG.position.set(0, 1.38, 0.01); grp.add(headG); // pivot AT the neck — head tilts/turns from here (round-7)
-  const headGeo = new THREE.PlaneGeometry(0.8, 0.8); headGeo.translate(0, 0.3, 0);
-  const head = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ map: engHeadOpen, transparent: true, depthWrite: false, side: THREE.DoubleSide })); head.renderOrder = 7; headG.add(head);
-  const armL = makeArm2(engArmUpTex, engArmForeTex, grp, -0.3, 1.34, -0.01);
-  const armR = makeArm2(engArmUpTex, engArmForeTex, grp, 0.3, 1.34, 0.005);
-  const sack = part(sackTex, 0.52, 0.62, 0.3, 0.95, grp); sack.position.z = 0.02; // pose is DRIVEN by the hands in shot 1a (grip solve in update)
+  const legL = makeLeg3D(grp, -0.13), legR = makeLeg3D(grp, 0.14);
+  // ROUND 9: a SPINE joint at the hips — the pour is a real body bend: the whole upper body
+  // (torso, scarf, head, arms, sack) pitches from here while the legs stay planted on the dome.
+  const spine = new THREE.Group(); spine.position.set(0, 0.82, 0); grp.add(spine);
+  const torso = mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.62, 18), new THREE.MeshStandardMaterial({ map: engTorsoTex3, roughness: 0.75 }), 0, 0.27, 0, spine); torso.scale.set(1, 1, 0.74);
+  mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.18, 12), skinM, 0, 0.52, 0, spine); // neck
+  const scarf = new THREE.Group(); scarf.position.set(0.02, 0.575, 0.01); spine.add(scarf);
+  const scarfM = new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.7 });
+  const ring = mesh(new THREE.TorusGeometry(0.155, 0.05, 10, 20), scarfM, 0, 0, 0, scarf); ring.rotation.x = Math.PI / 2;
+  const flap = mesh(new THREE.BoxGeometry(0.15, 0.2, 0.035), scarfM, 0.03, -0.16, 0.15, scarf); flap.rotation.x = 0.15;
+  const headG = new THREE.Group(); headG.position.set(0, 0.56, 0.01); spine.add(headG); // pivot AT the neck — head pitches/turns from here
+  const hd = makeHead(0.34, engFaceOpenTex, engCap); hd.grp.position.set(0, 0.32, 0); headG.add(hd.grp);
+  const sleeveM = new THREE.MeshStandardMaterial({ color: 0x3a6ea8, roughness: 0.75 });
+  const armL = makeArm3D(sleeveM, inkM, inkM, spine, -0.30, 0.52, 0.06);
+  const armR = makeArm3D(sleeveM, inkM, inkM, spine, 0.30, 0.52, 0.06);
+  armL.grp.rotation.x = -0.30; armL.foreG.rotation.x = -0.22; armR.grp.rotation.x = -0.30; armR.foreG.rotation.x = -0.22; // hands live slightly forward of the chest, where the sack hangs
+  const sack = makeSack(); sack.position.set(0.3, 0.13, 0.16); spine.add(sack); // pose is DRIVEN by the hands in shot 1a (grip solve in update)
   contactShadow(grp, 0.95, 0.5, 0, 0, 0.4).position.y = 0.02;
-  return { grp, headG, head, torso, scarf, armL, armR, legL, legR, sack };
+  return { grp, spine, headG, faceMat: hd.faceMat, torso, scarf, armL, armR, legL, legR, sack };
 }
 const ENG = makeEngineer();
-// ---- rival: sly laughing lean-out (REDRAWN — tilted head, raised brow, curled moustache, wide grin) ----
-const rivalHeadTex = partTex(320, 320, (g) => {
-  g.save(); g.translate(160, 168); g.rotate(-0.1); // baked-in sly tilt
-  inkHeadBase(g, 0, 0, 128);
-  g.fillStyle = '#191b20'; g.beginPath(); g.arc(0, -14, 130, Math.PI * 1.02, Math.PI * 1.98); g.closePath(); g.fill(); g.lineWidth = 8; g.strokeStyle = '#1c1420'; g.stroke(); // cap dome
-  g.fillStyle = '#b3232e'; g.fillRect(-126, -38, 252, 30); g.lineWidth = 7; g.strokeRect(-126, -38, 252, 30); // red band
-  g.fillStyle = '#e8a91c'; g.fillRect(-14, -38, 28, 30);
-  g.fillStyle = '#23262e'; g.beginPath(); g.ellipse(10, -72, 142, 24, 0.04, 0, 7); g.fill(); g.stroke(); // brim
-  g.strokeStyle = '#1c1420'; g.lineCap = 'round';
-  g.lineWidth = 13; g.beginPath(); g.moveTo(-84, -2); g.quadraticCurveTo(-52, 12, -22, 4); g.stroke(); // LEFT brow lowered (sly)
-  g.lineWidth = 13; g.beginPath(); g.moveTo(24, -22); g.quadraticCurveTo(56, -34, 86, -20); g.stroke(); // RIGHT brow raised high
-  g.lineWidth = 9; g.beginPath(); g.moveTo(-76, 26); g.lineTo(-28, 30); g.stroke(); g.beginPath(); g.arc(-52, 38, 7.5, 0, 7); g.fillStyle = '#1c1420'; g.fill(); // left half-lid eye, pupil low-left
-  g.lineWidth = 9; g.beginPath(); g.moveTo(28, 28); g.lineTo(76, 24); g.stroke(); g.beginPath(); g.arc(52, 36, 7.5, 0, 7); g.fillStyle = '#1c1420'; g.fill(); // round-8: right eye now matches the left — half-lid sly (was a wide-open arc that read mask-like)
-  g.fillStyle = '#1c1420'; // handlebar moustache — round-8: SHRUNK to ref proportion (span ±93 ≈ face width; round-7's ±122 span wider than the face was the "mask")
-  g.beginPath(); g.ellipse(0, 64, 48, 18, 0, 0, 7); g.fill();
-  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 56, 56, 32, 13, s * 0.35, 0, 7); g.fill(); g.beginPath(); g.arc(s * 84, 44, 9, 0, 7); g.fill(); g.beginPath(); g.arc(s * 88, 37, 5, 0, 7); g.fill(); }
-  g.beginPath(); g.ellipse(0, 94, 32, 16, 0, 0, Math.PI); g.fillStyle = '#8e1f24'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#1c1420'; g.stroke(); // open grin (slightly smaller)
-  g.fillStyle = '#fff'; g.fillRect(-24, 74, 48, 9); // teeth under moustache
-  g.restore();
+// ---- rival: sly laughing lean-out, ROUND 9 in 3D — volumetric head in the arched window ----
+// face for the head shell: the same sly features (lowered/raised brows, half-lid eyes,
+// handlebar moustache, open grin), drawn to sit below the 3D cap's band on the shell.
+const rivFaceTex = partTex(512, 384, (g) => {
+  const cx = 256, cy = 212; g.strokeStyle = '#1c1420'; g.fillStyle = '#1c1420'; g.lineCap = 'round';
+  g.lineWidth = 15; g.beginPath(); g.moveTo(cx - 100, cy - 58); g.quadraticCurveTo(cx - 58, cy - 44, cx - 24, cy - 52); g.stroke(); // LEFT brow lowered (sly)
+  g.beginPath(); g.moveTo(cx + 24, cy - 74); g.quadraticCurveTo(cx + 60, cy - 86, cx + 98, cy - 68); g.stroke(); // RIGHT brow raised high
+  g.lineWidth = 10; g.beginPath(); g.moveTo(cx - 92, cy - 22); g.lineTo(cx - 30, cy - 16); g.stroke(); g.beginPath(); g.arc(cx - 60, cy - 6, 8, 0, 7); g.fill(); // left half-lid eye
+  g.beginPath(); g.moveTo(cx + 30, cy - 18); g.lineTo(cx + 92, cy - 24); g.stroke(); g.beginPath(); g.arc(cx + 60, cy - 8, 8, 0, 7); g.fill(); // right half-lid eye
+  g.beginPath(); g.ellipse(cx, cy + 42, 62, 22, 0, 0, 7); g.fill(); // handlebar moustache
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 74, cy + 34, 40, 15, s * 0.35, 0, 7); g.fill(); g.beginPath(); g.arc(cx + s * 108, cy + 20, 11, 0, 7); g.fill(); g.beginPath(); g.arc(cx + s * 113, cy + 12, 6, 0, 7); g.fill(); }
+  g.beginPath(); g.ellipse(cx, cy + 86, 42, 21, 0, 0, Math.PI); g.fillStyle = '#8e1f24'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#1c1420'; g.stroke(); // open grin
+  g.fillStyle = '#fff'; g.fillRect(cx - 32, cy + 58, 64, 12); // teeth under the moustache
 });
-const rivalShoulderTex = partTex(340, 200, (g) => {
-  g.fillStyle = '#8e1f28'; g.beginPath(); g.moveTo(40, 14); g.lineTo(300, 14); g.lineTo(322, 196); g.lineTo(18, 196); g.closePath(); g.fill(); g.lineWidth = 8; g.strokeStyle = '#1c1420'; g.stroke();
-  g.fillStyle = '#e8a91c'; for (const y of [70, 116, 162]) { g.beginPath(); g.arc(196, y, 8, 0, 7); g.fill(); }
-  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(140, 14); g.lineTo(200, 14); g.lineTo(186, 52); g.lineTo(152, 52); g.closePath(); g.fill(); g.stroke(); // white collar V
-  g.fillStyle = '#b3232e'; g.beginPath(); g.moveTo(158, 20); g.lineTo(182, 20); g.lineTo(170, 48); g.closePath(); g.fill();
+// red uniform texture for the 3D torso (canvas centre = chest, via texture offset)
+const rivTorsoTex3 = partTex(512, 256, (g) => {
+  g.fillStyle = '#8e1f28'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(222, 0); g.lineTo(290, 0); g.lineTo(256, 52); g.closePath(); g.fill(); // white collar V
+  g.fillStyle = '#b3232e'; g.beginPath(); g.moveTo(240, 6); g.lineTo(272, 6); g.lineTo(256, 42); g.closePath(); g.fill();
+  g.fillStyle = '#e8a91c'; for (const y of [86, 132, 178, 224]) { g.beginPath(); g.arc(256, y, 9, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#1c1420'; g.stroke(); } // gold buttons
+  const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, 'rgba(0,0,0,0.32)'); gr.addColorStop(0.25, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.32)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
 });
-const rivalArmUpTex = partTex(90, 150, (g) => {
-  g.fillStyle = '#8e1f28'; g.beginPath(); g.roundRect(23, 2, 44, 76, 12); g.fill(); g.lineWidth = 6; g.strokeStyle = '#1c1420'; g.stroke();
-  g.strokeStyle = '#1c1420'; g.lineWidth = 15; g.lineCap = 'round'; g.beginPath(); g.moveTo(45, 70); g.lineTo(45, 140); g.stroke();
-});
-const rivalArmForeTex = partTex(90, 170, (g) => {
-  g.strokeStyle = '#1c1420'; g.lineWidth = 14; g.lineCap = 'round'; g.beginPath(); g.moveTo(45, 8); g.lineTo(45, 124); g.stroke();
-  g.beginPath(); g.arc(45, 144, 18, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 6; g.strokeStyle = '#1c1420'; g.stroke(); // white glove hand
-});
+rivTorsoTex3.wrapS = THREE.RepeatWrapping; rivTorsoTex3.offset.x = 0.5;
 function makeRival() {
   const grp = new THREE.Group(); scene.add(grp);
-  const shoulders = part(rivalShoulderTex, 1.06, 0.4, 0, 0.5, grp); // bottom lands exactly on the sill (round-6b: was 0.5, hung below it)
-  const headG = new THREE.Group(); headG.position.set(0, 0.44, 0.012); grp.add(headG);
-  const headGeo = new THREE.PlaneGeometry(1.04, 1.04); headGeo.translate(0, 0.36, 0);
-  const head = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ map: rivalHeadTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })); head.renderOrder = 7; headG.add(head);
-  const armL = makeArm2(rivalArmUpTex, rivalArmForeTex, grp, -0.48, 0.44, 0.006);
-  const armR = makeArm2(rivalArmUpTex, rivalArmForeTex, grp, 0.48, 0.44, -0.004);
+  const torso = mesh(new THREE.CylinderGeometry(0.31, 0.42, 0.46, 18), new THREE.MeshStandardMaterial({ map: rivTorsoTex3, roughness: 0.75 }), 0, 0.27, 0, grp); torso.scale.set(1.14, 1, 0.8); // shoulders fill the window; the sill hides the rest
+  const headG = new THREE.Group(); headG.position.set(0, 0.44, 0.012); grp.add(headG); // pivot AT the neck
+  const hd = makeHead(0.40, rivFaceTex, rivCap); hd.grp.position.set(0, 0.42, 0); headG.add(hd.grp);
+  const rivSleeveM = new THREE.MeshStandardMaterial({ color: 0x8e1f28, roughness: 0.75 });
+  const gloveM = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.6 });
+  const armL = makeArm3D(rivSleeveM, rivSleeveM, gloveM, grp, -0.46, 0.40, 0.03);
+  const armR = makeArm3D(rivSleeveM, rivSleeveM, gloveM, grp, 0.46, 0.40, 0.03);
   grp.visible = false;
-  return { grp, headG, head, armL, armR };
+  return { grp, headG, armL, armR };
 }
 const RIV = makeRival();
 // cat (shots 4+; fur stripes added per standard)
@@ -633,9 +715,9 @@ function billboard(m) { m.rotation.y = Math.atan2(camera.position.x - m.position
 const BLINK_ENG = f => (f >= 52 && f <= 54) || (f >= 226 && f <= 228);
 function engIdle(f, t) { // breathing + sway — never a frozen pose
   ENG.torso.scale.y = 1 + 0.018 * Math.sin(f * 0.21);
-  ENG.headG.position.y = 1.38 + 0.01 * Math.sin(f * 0.21 + 0.6);
+  ENG.headG.position.y = 0.56 + 0.01 * Math.sin(f * 0.21 + 0.6);
   ENG.grp.rotation.z = 0.012 * Math.sin(f * 0.09);
-  ENG.head.material.map = BLINK_ENG(f) ? engHeadBlink : engHeadOpen;
+  ENG.faceMat.map = BLINK_ENG(f) ? engFaceBlinkTex : engFaceOpenTex;
 }
 function update(f) {
   const t = f / FPS;
@@ -651,30 +733,35 @@ function update(f) {
   let camPos, camLook;
   if (f < 80) { // 1a SAND POUR — anticipation lean-back → forward bow, GRIP-LOCKED sack, stream measured from the sack mouth (round-7)
     const k = segIO(f, 0, 79); // camera: cubic ease-in-out push-in with a slight arc (parallax across the 3 layers)
-    camPos = V3([-4.5, 3.9, 7.2], [-3.5, 3.4, 5.9], k); camPos.y += Math.sin(k * Math.PI) * 0.14;
-    camLook = V3([1.0, 3.4, 0], [1.15, 3.3, 0], k);
-    ENG.grp.position.set(0.15, 3.15, 0.15); ENG.grp.scale.setScalar(0.8);
+    camPos = V3([-4.5, 4.2, 7.2], [-3.5, 3.75, 5.9], k); camPos.y += Math.sin(k * Math.PI) * 0.14; // round-9: camera lifted with the re-seated loco
+    camLook = V3([1.0, 3.72, 0], [1.15, 3.62, 0], k);
+    ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); // feet on the steam-dome top (world 3.47 after the body lift)
     engIdle(f, t); // idle FIRST — the pose below overrides its channels
     const anti = segIO(f, 0, 13);                    // anticipation: crouch + lean back
     const pour = clamp01((f - 13) / 58);
-    const pe = ease(pour);
-    ENG.grp.position.y = 3.15 - 0.05 * anti * (1 - pour);
+    const pe = easeIO(pour); // round-9: cubic in-out — the bend gathers and settles instead of moving at one pace
+    ENG.grp.position.y = 3.47 - 0.05 * anti * (1 - pour);
     ENG.grp.position.x = 0.15 + 0.13 * pe; // round-8: his whole body shifts toward the dome as the bow deepens
     ENG.grp.rotation.x = 0;
-    ENG.grp.rotation.z = 0.10 * anti * (1 - pe) - 0.36 * pe + 0.012 * Math.sin(f * 0.09); // round-8: bow DOUBLED+ (was −0.16 ≈ 9°, did not read) — now ≈ −21° at the group, ~25° with the torso pitch below
+    ENG.grp.rotation.z = 0.10 * anti * (1 - pe) - 0.20 * pe + 0.012 * Math.sin(f * 0.09); // group lean toward the dome — the SPINE (below) now does the heavy bending
+    // ROUND 9: the bend itself — spine pitches forward AND rolls toward the dome, head pitches
+    // down at the neck. A 3D body folding at the waist, not a card tipping over.
+    ENG.spine.rotation.x = 0.34 * pe - 0.06 * anti * (1 - pe);
+    ENG.spine.rotation.z = -0.12 * pe;
     // stance: left foot flat on the dome top, right foot stepped down the dome's edge curve (feet follow the surface)
     ENG.legL.rotation.z = 0.05; ENG.legL.position.y = 0.8;
     ENG.legR.rotation.z = -0.13; ENG.legR.position.y = 0.762;
     // sack pose (grip centre + tilt) — both hands are then IK-solved onto its top corners, so the grip cannot drift or float
     const gx = lerp(0.30, 0.58, pe), gy = lerp(0.94, 1.10, pe) - 0.04 * anti * (1 - pe); // round-8: sack carried UP and OVER the dome mouth
     const tilt = lerp(0.05, 0.95, pe) - 0.12 * anti * (1 - pe); // round-8: sack tips to ≈54° (was 0.72 — still read as "holding a sack"); mouth ends above the dome opening
-    ENG.sack.visible = true; ENG.sack.position.set(gx, gy, 0.02); ENG.sack.rotation.z = tilt;
+    ENG.sack.visible = true; ENG.sack.position.set(gx, gy - 0.82, 0.16); ENG.sack.rotation.z = tilt; // spine-local (spine sits at grp y 0.82); z forward of the chest
     const ct = Math.cos(tilt), st = Math.sin(tilt);
-    aimArm(ENG.armR, 0.3, 1.34, gx + 0.26 * ct, gy + 0.26 * st, -1); // right hand -> sack top-right corner
-    aimArm(ENG.armL, -0.3, 1.34, gx - 0.26 * ct, gy - 0.26 * st, -1); // left hand -> sack top-left corner
-    ENG.headG.rotation.z = 0.07 * anti - 0.40 * pe;   // round-8: neck pitches hard down into the pour (was −0.17) — he watches the stream land
+    aimArm(ENG.armR, 0.3, 0.52, gx + 0.24 * ct, gy - 0.82 + 0.24 * st, -1); // right hand -> sack top-right corner (spine-local targets)
+    aimArm(ENG.armL, -0.3, 0.52, gx - 0.24 * ct, gy - 0.82 - 0.24 * st, -1); // left hand -> sack top-left corner
+    ENG.headG.rotation.z = 0.07 * anti - 0.30 * pe;   // neck roll into the pour
+    ENG.headG.rotation.x = 0.38 * pe;                 // round-9: the 3D head PITCHES down — he watches the stream land
     ENG.headG.rotation.y = -0.28 * pe;                // neck: head TURNS toward the dome
-    ENG.torso.rotation.z = -0.24 * pe; // round-8: torso pitch adds to the group bow (total ≈25° forward)
+    ENG.torso.rotation.z = -0.10 * pe; // a little extra torso curl on top of the spine bend
     ENG.scarf.rotation.z = -0.1 - 0.4 * pe + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through
     syncRod(blue);
     // sand stream: starts EXACTLY at the posed sack's mouth (measured, not guessed) and lands in the dome mouth
@@ -683,7 +770,7 @@ function update(f) {
     if (sandPts.visible) { const pos = sandPts.geometry.attributes.position.array, ph = sandPts.userData.ph;
       ENG.grp.updateMatrixWorld(true);
       const mth = ENG.sack.localToWorld(new THREE.Vector3(0, -0.63, 0)); // the sack's mouth, in world space
-      const x0 = mth.x, y0 = mth.y, z0 = mth.z, x1 = 1.25, y1 = 3.37, z1 = 0.12, cx = (x0 + x1) / 2, cy = Math.max(y0, y1) + 0.10, cz = (z0 + z1) / 2;
+      const x0 = mth.x, y0 = mth.y, z0 = mth.z, x1 = 1.25, y1 = 3.60, z1 = 0.12, cx = (x0 + x1) / 2, cy = Math.max(y0, y1) + 0.10, cz = (z0 + z1) / 2; // round-9: the dome mouth sits at world 3.60 after the body lift
       for (let i = 0; i < ph.length; i++) { const p = (ph[i] + f * 0.05) % 1;
         pos[i * 3] = lerp(lerp(x0, cx, p), lerp(cx, x1, p), p) + Math.sin(i * 7.3) * 0.028;
         pos[i * 3 + 1] = lerp(lerp(y0, cy, p), lerp(cy, y1, p), p);
@@ -691,9 +778,9 @@ function update(f) {
       sandPts.geometry.attributes.position.needsUpdate = true;
       domeGlow.material.opacity = 0.16 * act * (0.8 + 0.2 * Math.sin(f * 0.6)); domeLight.intensity = 1.4 * act; // round-8: glow halved (crisper image)
       const ps = 0.55 + 0.3 * Math.sin(f * 0.45) + 0.12 * Math.sin(f * 1.7); domePuff.scale.set(ps, ps * 0.72, 1); domePuff.material.opacity = 0.4 * act; }
-    smokes.forEach((s, i) => { const ph = ((f * 0.55 + i * 13) % 52) / 52; s.position.set(2.95 + ph * 1.2, 3.95 + ph * 2.3, -ph * 0.5); const sc = 0.6 + ph * 1.7; s.scale.set(sc, sc, 1); s.material.opacity = 0.26 * (1 - ph); });
+    smokes.forEach((s, i) => { const ph = ((f * 0.55 + i * 13) % 52) / 52; s.position.set(2.95 + ph * 1.2, 4.12 + ph * 2.3, -ph * 0.5); const sc = 0.6 + ph * 1.7; s.scale.set(sc, sc, 1); s.material.opacity = 0.26 * (1 - ph); }); // smoke leaves the lifted stack top (world ≈4.05)
   } else if (f < 132) { // 1b WHEEL + PIPES — bulb nodes pulse in sequence (eased), slow push
-    const k = segIO(f, 80, 131); camPos = V3([4.0, 2.3, 5.5], [3.7, 2.1, 5.0], k); camLook = [0.55, 0.6, 0]; // pulled back/up (round-7: cylinder block smaller in frame)
+    const k = segIO(f, 80, 131); camPos = V3([4.0, 2.35, 5.5], [3.7, 2.15, 5.0], k); camLook = [0.55, 0.92, 0]; // round-9: aimed at the re-seated driver (centre 1.105) with the tread/rail contact kept low in frame — this is the seating proof shot
     ENG.grp.visible = false; syncRod(blue);
     blue.nodes.forEach((nd, i) => { const on = seg01(f, 86 + i * 9, 100 + i * 9); nd.material.emissiveIntensity = 0.45 + on * 1.5; blue.halos[i].material.opacity = on * (0.16 + 0.07 * Math.sin(f * 0.5 + i * 1.3)); const hs = 0.3 + on * 0.14; blue.halos[i].scale.set(hs, hs, 1); }); // round-8: halos shrunk — additive glow washes read as blur
     // round-8 grip: sand DRIBBLES from both pipe mouths onto the rail head while the bulbs fire
@@ -701,22 +788,24 @@ function update(f) {
     sandPts.visible = dact > 0.02;
     if (sandPts.visible) { const pos = sandPts.geometry.attributes.position.array, ph = sandPts.userData.ph;
       for (let i = 0; i < ph.length; i++) { const ex = ph[i] < 0.55 ? 1.8 : -0.8, p = (ph[i] * 7.3 + f * 0.055) % 1;
-        pos[i * 3] = ex + Math.sin(i * 9.1) * 0.035; pos[i * 3 + 1] = lerp(0.38, 0.345, p); pos[i * 3 + 2] = 0.76 + Math.cos(i * 6.7) * 0.02; } // lands on the rail head (z 0.72 ± rail width), not beside it
+        pos[i * 3] = ex + Math.sin(i * 9.1) * 0.035; pos[i * 3 + 1] = lerp(0.37, 0.312, p); pos[i * 3 + 2] = 0.72 + Math.cos(i * 6.7) * 0.02; } // falls from the pipe mouth (world 0.34) onto the rail head (top 0.305, centre z 0.72)
       sandPts.geometry.attributes.position.needsUpdate = true; }
   } else if (f < 207) { // 2a AERIAL — train rolls off (eased), engineer standing, PAID badge
-    const k = segIO(f, 141, 206); camPos = V3([-3.5, 6.0, 9.0], [-10.5, 10.0, 15.0], k); camLook = [-1.5, 0.6, 1.2];
+    const k = segIO(f, 141, 206); camPos = V3([-3.5, 6.0, 9.0], [-10.5, 10.0, 15.0], k); camLook = [-1.5, 0.85, 1.2];
     const roll = easeIO(clamp01((f - 150) / 56)) * 3.2; blue.group.position.x = -roll; cars.position.x = -roll;
     blue.wheels.forEach(w => w.userData.spin(-roll / 0.8)); cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-roll / 0.42); })); syncRod(blue);
-    ENG.grp.position.set(0.15 - roll, 3.15, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
+    ENG.grp.position.set(0.15 - roll, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
+    ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.x = 0; // spine straight again after the pour
     ENG.armR.grp.rotation.z = 2.45 + 0.06 * Math.sin(f * 0.14); ENG.armR.foreG.rotation.z = -0.25; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.03 * Math.sin(f * 0.1); ENG.headG.rotation.y = 0.05; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0.8; ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
     ENG.scarf.rotation.z = -0.2 + 0.07 * Math.sin((f - 5) * 0.15);
     engIdle(f, t);
     badgePaid.visible = f >= 178; if (badgePaid.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 178, 190)); badgePaid.scale.set(bs, bs, 1); } // eased scale-in, no pop (round-7)
-    smokes.forEach((s, i) => { const ph = ((f * 0.9 + i * 14) % 60) / 60; s.position.set(2.95 - roll + ph * 1.4, 3.9 + ph * 2.4, ph * -0.6); const sc = 0.7 + ph * 1.8; s.scale.set(sc, sc, 1); s.material.opacity = 0.5 * (1 - ph); });
+    smokes.forEach((s, i) => { const ph = ((f * 0.9 + i * 14) % 60) / 60; s.position.set(2.95 - roll + ph * 1.4, 4.07 + ph * 2.4, ph * -0.6); const sc = 0.7 + ph * 1.8; s.scale.set(sc, sc, 1); s.material.opacity = 0.5 * (1 - ph); });
   } else if (f < 273) { // 2b X-RAY — shimmer + scan sweep, engineer pointing
-    camPos = [-6.4, 4.4, 8.7]; camLook = [0.6, 2.85, 0];
+    camPos = [-6.4, 4.75, 8.7]; camLook = [0.6, 3.05, 0];
     setXray(seg01(f, 210, 228), f); tuftsMeshRef.tufts.visible = false;
-    ENG.grp.position.set(0.15, 3.15, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
+    ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
+    ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.x = 0;
     ENG.armR.grp.rotation.z = 2.45 + 0.08 * Math.sin(f * 0.3); ENG.armR.foreG.rotation.z = -0.3; ENG.sack.visible = false; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.04 * Math.sin(f * 0.12); ENG.headG.rotation.y = -0.25; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0.8; ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
     ENG.scarf.rotation.z = -0.15 + 0.05 * Math.sin((f - 4) * 0.14);
     engIdle(f, t); syncRod(blue);
@@ -725,28 +814,29 @@ function update(f) {
   } else if (f < 350) { // 3a RED ARRIVES — decelerating ease-out (anticipation/settle), rival in window
     const rx = lerp(-17, -1.4, easeOut(clamp01((f - 282) / 63))); red.group.position.x = rx; blue.group.position.x = 6.5;
     red.wheels.forEach(w => w.userData.spin(-(rx + 17) / 0.9));
-    camPos = V3([6.5, 3.0, -5.5], [2.5, 2.4, -3.6], segIO(f, 279, 349)); camLook = V3([0, 1.9, 2.5], [-2.6, 2.2, 3.2], segIO(f, 279, 349));
+    camPos = V3([6.5, 3.3, -5.5], [2.5, 2.7, -3.6], segIO(f, 279, 349)); camLook = V3([0, 2.2, 2.5], [-2.6, 2.5, 3.2], segIO(f, 279, 349)); // round-9: lifted with the re-seated red loco
     ENG.grp.visible = false;
-    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.05, 1.97, 2.477); RIV.grp.scale.setScalar(0.82); RIV.grp.rotation.y = Math.PI; // round-8: z 2.477 puts him BETWEEN the window wall (2.471) and the dark interior (2.483) — inside the opening, not on the cab face
-    RIV.headG.rotation.z = -0.04 + 0.03 * Math.sin(f * 0.4); RIV.headG.rotation.y = 0.15 * Math.sin(f * 0.23); // neck turn as he arrives (round-7)
+    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.05, 2.29, 2.477); RIV.grp.scale.setScalar(0.82); RIV.grp.rotation.y = Math.PI; // z 2.477 puts him BETWEEN the window wall (2.471) and the dark interior (2.483) — inside the opening; y lifted so his shoulders rest on the re-seated sill
+    RIV.headG.rotation.z = -0.04 + 0.03 * Math.sin(f * 0.4); RIV.headG.rotation.y = 0.15 * Math.sin(f * 0.23); RIV.headG.rotation.x = 0; // neck turn as he arrives (round-7)
     RIV.armL.grp.rotation.z = -0.4; RIV.armL.foreG.rotation.z = -0.2;
     RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85; // right forearm rests ON the sill (round-7)
     syncRod(red);
   } else if (f < 407) { // 3b RIVAL CLOSE-UP — LAUGHING lean-out: head bob + shoulder shake + pointing wag (all eased, looping envelope)
     red.group.position.x = -1.4; blue.group.position.x = 6.5; red.wheels.forEach(w => w.userData.spin(0.2)); syncRod(red); // blue loco stays off-frame (round-6d: any alongside position occludes the rival from a +x camera)
-    camPos = V3([1.9, 2.85, -4.4], [1.0, 2.62, -3.75], segIO(f, 350, 380)); camLook = [-3.3, 2.45, 2.55]; // closer (round-7: rival head ~20% of frame height, was ~12%)
+    camPos = V3([1.9, 3.15, -4.4], [1.0, 2.92, -3.75], segIO(f, 350, 380)); camLook = [-3.3, 2.72, 2.55]; // closer (round-7: rival head ~20% of frame height, was ~12%); round-9: lifted with the re-seated cab
     ENG.grp.visible = false;
     const laugh = 0.55 + 0.45 * Math.sin(f * 0.052); // slow envelope so the laugh breathes
-    RIV.grp.visible = true; RIV.grp.position.set(-3.45, 1.94 + 0.018 * Math.abs(Math.sin(f * 0.85)) * laugh, 2.477); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; // round-8: shoulders bottom (1.94 + 0.1*1.15 = 2.055) rests ON the new sill (window bottom 2.05); z inside the window hole (see 3a note)
+    RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.26 + 0.018 * Math.abs(Math.sin(f * 0.85)) * laugh, 2.477); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; // shoulders rest ON the sill of the re-seated cab; z inside the window hole (see 3a note)
     RIV.headG.rotation.z = -0.06 + 0.055 * Math.sin(f * 0.85) * laugh;
     RIV.headG.rotation.y = 0.1 * Math.sin(f * 0.42) * laugh; // neck turns as he laughs (round-7)
+    RIV.headG.rotation.x = 0.07 * Math.abs(Math.sin(f * 0.85)) * laugh; // round-9: the 3D head NODS with the laugh bob
     RIV.headG.position.y = 0.44 + 0.028 * Math.abs(Math.sin(f * 0.85)) * laugh;
     RIV.armL.grp.rotation.z = -1.35 + 0.1 * Math.sin(f * 0.6) * laugh; // round-8: pointing arm reaches out at SILL height like the ref (was −2.15: the glove ball floated up beside his head — the "lever sticking out of his head")
     RIV.armL.foreG.rotation.z = -0.2 + 0.06 * Math.sin(f * 0.6 + 0.7) * laugh; // elbow works with the wag
     RIV.armR.grp.visible = false; // right arm stays inside the cab (round-6b: dangling glove read as a floating ball)
   } else { // beyond implemented shots: hold last composition (shots 4-13 per SPEC)
-    red.group.position.x = -1.4; blue.group.position.x = 6.5; camPos = [1.0, 2.62, -3.75]; camLook = [-3.3, 2.45, 2.55];
-    ENG.grp.visible = false; RIV.grp.visible = true; RIV.grp.position.set(-3.45, 1.94, 2.477); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; RIV.armR.grp.visible = false; syncRod(red);
+    red.group.position.x = -1.4; blue.group.position.x = 6.5; camPos = [1.0, 2.92, -3.75]; camLook = [-3.3, 2.72, 2.55];
+    ENG.grp.visible = false; RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.26, 2.477); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; RIV.armR.grp.visible = false; syncRod(red);
   }
   camera.position.copy(typeof camPos[0] === 'number' ? new THREE.Vector3(...camPos) : camPos);
   camera.lookAt(typeof camLook[0] === 'number' ? new THREE.Vector3(...camLook) : camLook);
