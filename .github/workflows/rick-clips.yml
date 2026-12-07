@@ -1,0 +1,110 @@
+name: rick-clips-stills
+on:
+  workflow_dispatch:
+    inputs:
+      run_demo:
+        description: "Also render the 18s school-bus demo (StorySub, silent) after stills pass"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project bundle
+        run: |
+          test -f rick-clips-bundle.tar.gz || { echo "ERROR: rick-clips-bundle.tar.gz missing at repo root"; exit 1; }
+          tar xzf rick-clips-bundle.tar.gz
+          ls rick-clips/ rick-clips/src/
+          test -f rick-clips/package.json
+          test -f rick-clips/src/plan.gen.ts
+          echo "BUNDLE OK"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install studio deps
+        working-directory: rick-clips
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck (must pass before any render)
+        working-directory: rick-clips
+        run: npx tsc --noEmit
+      - name: Install Chromium + system deps (Playwright; layered, retried)
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if npx -y playwright@1.49.1 install --with-deps chromium; then ok=1; break; fi
+            echo "with-deps attempt $i failed - retrying in 20s"; sleep 20
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Fallback: browser-only install, deps separately (best effort)"
+            npx -y playwright@1.49.1 install chromium
+            sudo apt-get update -y || true
+            npx -y playwright@1.49.1 install-deps chromium || true
+          fi
+          ls -la ~/.cache/ms-playwright/ || true
+      - name: Still 1 - Story frame 30
+        working-directory: rick-clips
+        run: |
+          CHROME=$(ls -d $HOME/.cache/ms-playwright/chromium-*/chrome-linux/chrome | head -1)
+          echo "CHROME=$CHROME"
+          npx remotion still src/index.ts Story out/test-story.jpg --frame=30 --scale=0.5 --gl=swangle --timeout=480000 --concurrency=1 --browser-executable=$CHROME
+          test -s out/test-story.jpg
+          ls -la out/test-story.jpg
+      - name: Still 2 - Demo frame 0
+        working-directory: rick-clips
+        run: |
+          CHROME=$(ls -d $HOME/.cache/ms-playwright/chromium-*/chrome-linux/chrome | head -1)
+          npx remotion still src/index.ts Demo out/test-demo.jpg --scale=0.5 --gl=swangle --timeout=480000 --concurrency=1 --browser-executable=$CHROME
+          test -s out/test-demo.jpg
+          ls -la out/test-demo.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-clips-test-stills
+          path: |
+            rick-clips/out/test-story.jpg
+            rick-clips/out/test-demo.jpg
+          retention-days: 7
+  demo:
+    needs: stills
+    if: ${{ inputs.run_demo == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project bundle
+        run: |
+          tar xzf rick-clips-bundle.tar.gz
+          ls rick-clips/ rick-clips/src/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install studio deps
+        working-directory: rick-clips
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium + system deps (Playwright)
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if npx -y playwright@1.49.1 install --with-deps chromium; then ok=1; break; fi
+            echo "with-deps attempt $i failed - retrying in 20s"; sleep 20
+          done
+          if [ "$ok" != "1" ]; then
+            npx -y playwright@1.49.1 install chromium
+            sudo apt-get update -y || true
+            npx -y playwright@1.49.1 install-deps chromium || true
+          fi
+      - name: Render 18s school-bus demo (StorySub, silent, half size)
+        working-directory: rick-clips
+        run: |
+          CHROME=$(ls -d $HOME/.cache/ms-playwright/chromium-*/chrome-linux/chrome | head -1)
+          npx remotion render src/index.ts StorySub school-bus-sub.mp4 --gl=swangle --timeout=480000 --concurrency=1 --scale=0.5 --browser-executable=$CHROME
+          test -s school-bus-sub.mp4
+          ls -la school-bus-sub.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rick-clips-school-bus-sub
+          path: rick-clips/school-bus-sub.mp4
+          retention-days: 7
