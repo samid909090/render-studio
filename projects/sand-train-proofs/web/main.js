@@ -16,6 +16,16 @@
 // him, centred face, hugging cap, a real pointing arm), grass is off the track bed,
 // the hills wear a dense leaf-canopy skin (wall-to-wall forest, like the ref), and
 // the loco paint is GLOSSY CGI metal. Seating, X-ray, captions, timing untouched.
+// ROUND 11 — CHARACTER ONLY (Abid: full focus on the character; extract the exact
+// motion + style and build the character separately, motion/toon/style SAME as the
+// reference). Spec extracted from dense 30fps reference frames (QC.md round 11).
+// Faces are now drawn in DISC SPACE through one shared spherical-projection painter
+// (faceTexture) — the round-10 rival smear's root cause (a non-square shell patch +
+// canvas-band drawing) is gone; the rival's face + tall flat-top cap are rebuilt to
+// spec, the engineer's proportions are nudged to spec, the pour is RETIMED to the
+// reference (a HELD pose, stream from f0 — no anticipation, no lean-in ramp), and
+// the rival's laugh is retimed to a gentle ≈1 Hz bob with the grin held. Scene,
+// trains, hills, captions, audio, cameras: exactly round 10.
 // Deterministic: window.renderFrame(f) renders frame f (0..1852).
 // Implemented: shots 1-3 (f0-406, 0-13.54s). Audio: ../audio/original_audio.m4a as-is.
 import * as THREE from './lib/three.module.js';
@@ -526,8 +536,35 @@ const skinM = new THREE.MeshStandardMaterial({ color: 0xf7f2e7, roughness: 0.5 }
 const inkM = new THREE.MeshStandardMaterial({ color: 0x1c1420, roughness: 0.65 });
 function mesh(geo, mat, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; if (parent) parent.add(m); return m; }
 function faceShell(r, tex) { // the painted face on a spherical shell that hugs the head — features stay wrapped on the round head
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18, Math.PI / 2 - 0.95, 1.9, Math.PI / 2 - 1.0, 1.95), new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.08, roughness: 0.55 }));
+  // ROUND 11: the patch is SQUARE (φ = θ = 2.5 rad, centred on the face front) and the face
+  // textures are 512×512, so px-per-radian is IDENTICAL on both axes. The old patch
+  // (1.9 × 1.95 rad on a 512×384 canvas) had different scales per axis, and any feature
+  // drawn outside the tiny central sweet zone stretched/compressed on the sphere — that
+  // is what squeezed the rival's face into a middle band in round 10.
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 22, Math.PI / 2 - 1.25, 2.5, Math.PI / 2 - 1.25, 2.5), new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.08, roughness: 0.55 }));
   m.castShadow = false; return m;
+}
+// ROUND 11 — FACE PAINTER (shared by BOTH characters — one mapping logic, per Abid's order).
+// Features are specified in DISC SPACE: (dx, dy) in units of face radius, origin at the face
+// centre, +y up (the spec extracted from the reference — see QC.md round 11). Every outline
+// point is mapped through the TRUE spherical projection of the shell patch (φ = π/2 +
+// asin(dx/sinθ), θ = acos(dy)), so a feature lands at its spec position at its spec size
+// anywhere on the face disc; the sphere's local scale (1/sinθ) is isotropic, so shapes keep
+// their proportions. Returns a 512×512 transparent texture for faceShell.
+function faceTexture(draw) {
+  return partTex(512, 512, (g) => {
+    const S = 512, HALF = 1.25, THC = Math.PI / 2;
+    const clampU = v => Math.max(-1, Math.min(1, v));
+    const P = (dx, dy) => { const th = Math.acos(clampU(dy)), s = Math.sin(th); // disc point -> canvas px
+      return [(0.5 + Math.asin(clampU(dx / s)) / (2 * HALF)) * S, ((th - (THC - HALF)) / (2 * HALF)) * S]; };
+    const scaleAt = dy => (S / (2 * HALF)) / Math.sin(Math.acos(clampU(dy))); // px per disc unit at that height
+    const trace = (pts, close = false) => { pts.forEach(([dx, dy], i) => { const [x, y] = P(dx, dy); i ? g.lineTo(x, y) : g.moveTo(x, y); }); if (close) g.closePath(); };
+    // sampled ellipse outline in disc space (a0..a1 in standard math orientation, +y up)
+    const ell = (cx, cy, rx, ry, a0 = 0, a1 = Math.PI * 2, n = 40) => { const pts = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]); } return pts; };
+    const fillPts = (pts) => { g.beginPath(); trace(pts, true); g.fill(); };
+    const strokePts = (pts, wDisc, dyRef, close = false) => { g.lineWidth = wDisc * scaleAt(dyRef); g.beginPath(); trace(pts, close); g.stroke(); };
+    draw(g, { P, scaleAt, ell, fillPts, strokePts });
+  });
 }
 function makeHead(r, faceTex, capBuild) { // grp origin at the head centre
   const grp = new THREE.Group();
@@ -550,14 +587,16 @@ function engCap(grp, r) { // navy cap + brim + brass goggles — geometry, not a
 }
 function rivCap(grp, r) { // black cap + red band + gold buckle + brim — geometry
   const black = new THREE.MeshStandardMaterial({ color: 0x191b20, roughness: 0.55 });
-  // round-10: the dome HUGS the head and sits higher (radius ≈ head radius, rim ≈0.65r,
-  // tucked behind the band) — the old bowl (r 1.05 at y 0.30, rim at its equator)
-  // swallowed the forehead, and its over-long brim (front tip at 1.53r from the head
-  // centre) cut across the face like a plank at t=12.0.
-  const dome = mesh(new THREE.SphereGeometry(r * 1.02, 24, 12, 0, Math.PI * 2, 0, 1.25), black, 0, r * 0.38, 0, grp); dome.scale.y = 0.85; dome.rotation.x = -0.08;
-  mesh(new THREE.CylinderGeometry(r * 1.03, r * 1.045, r * 0.20, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xb3232e, roughness: 0.6, side: THREE.DoubleSide }), 0, r * 0.50, 0, grp); // red band
-  mesh(new THREE.BoxGeometry(r * 0.22, r * 0.17, r * 0.05), M.gold, 0, r * 0.50, r * 1.05, grp); // buckle
-  const brim = mesh(new THREE.CylinderGeometry(r * 0.82, r * 0.82, 0.035, 20, 1, false, -0.95, 1.9), black, 0, r * 0.40, r * 0.16, grp); brim.rotation.x = 0.22; brim.scale.set(1, 1, 1.05); // round-10: a short peak just under the band (tip ≈1.0r, was a 1.53r plank)
+  // ROUND 11 — rebuilt to the extracted spec: the reference cap is a TALL flat-top
+  // military cap. Its crown rises ≈0.85r above the face top (round-10's hugging dome
+  // managed only ≈0.25r and read as a bowl), the red band's bottom edge sits at
+  // dy +0.59 with the gold buckle at its front centre, and the brim is a short peak
+  // just under the band at dy +0.56. The dome (r 1.05 at y 0.75r, rim ≈+0.88r) is what
+  // the band hugs now: band radius 1.07r matches the dome's cross-section at band height.
+  const dome = mesh(new THREE.SphereGeometry(r * 1.05, 24, 12, 0, Math.PI * 2, 0, 1.45), black, 0, r * 0.75, 0, grp); dome.scale.y = 0.92; dome.rotation.x = -0.05;
+  mesh(new THREE.CylinderGeometry(r * 1.07, r * 1.06, r * 0.26, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xb3232e, roughness: 0.6, side: THREE.DoubleSide }), 0, r * 0.72, 0, grp); // red band (bottom edge dy +0.59)
+  mesh(new THREE.BoxGeometry(r * 0.22, r * 0.17, r * 0.05), M.gold, 0, r * 0.72, r * 1.07, grp); // buckle at the band's front centre
+  const brim = mesh(new THREE.CylinderGeometry(r * 0.80, r * 0.80, 0.035, 20, 1, false, -0.95, 1.9), black, 0, r * 0.56, r * 0.28, grp); brim.rotation.x = 0.22; brim.scale.set(1, 1, 1.1); // short peak under the band
 }
 function makeArm3D(sleeveMat, foreMat, handMat, parent, sx, sy, z, handStyle = 'grip') { // shoulder grp -> upper arm (capsule); elbow grp -> forearm + hand. Same segment lengths as the old rig (0.32 / 0.38) so aimArm's IK constants still hold.
   const grp = new THREE.Group(); grp.position.set(sx, sy, z); parent.add(grp);
@@ -571,21 +610,25 @@ function makeArm3D(sleeveMat, foreMat, handMat, parent, sx, sy, z, handStyle = '
   } else mesh(new THREE.SphereGeometry(0.07, 12, 10), handMat, 0, -0.37, 0, foreG);
   return { grp, foreG };
 }
-function makeLeg3D(parent, x) { // hip grp -> leg capsule + shoe; foot lands at grp-local y −0.8
-  const g = new THREE.Group(); g.position.set(x, 0.8, 0); parent.add(g);
-  mesh(new THREE.CapsuleGeometry(0.052, 0.58, 4, 10), inkM, 0, -0.38, 0, g);
-  mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), inkM, 0, -0.765, 0.05, g);
+function makeLeg3D(parent, x) { // hip grp -> leg capsule + shoe; foot lands at grp-local y −0.74 (round-11: legs 1.09 D per the extracted spec — were 1.18 D)
+  const g = new THREE.Group(); g.position.set(x, 0.74, 0); parent.add(g);
+  mesh(new THREE.CapsuleGeometry(0.052, 0.52, 4, 10), inkM, 0, -0.35, 0, g);
+  mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), inkM, 0, -0.705, 0.05, g);
   return g;
 }
-function engFace(g, cx, cy, r, blink) {
-  g.strokeStyle = '#1c1420'; g.lineCap = 'round';
-  if (blink) { g.lineWidth = 8; for (const dx of [-r * 0.36, r * 0.36]) { g.beginPath(); g.arc(cx + dx, cy + r * 0.02, r * 0.16, Math.PI * 0.15, Math.PI * 0.85); g.stroke(); } }
-  else { g.lineWidth = 9; for (const dx of [-r * 0.36, r * 0.36]) { g.beginPath(); g.moveTo(cx + dx - r * 0.2, cy + r * 0.02); g.lineTo(cx + dx + r * 0.2, cy + r * 0.06); g.stroke(); g.beginPath(); g.arc(cx + dx, cy + r * 0.14, r * 0.07, 0, 7); g.fillStyle = '#1c1420'; g.fill(); } }
-  g.lineWidth = 7; g.beginPath(); g.arc(cx, cy + r * 0.3, r * 0.2, Math.PI * 0.25, Math.PI * 0.7); g.stroke();
+// ROUND 11 — engineer face, drawn in DISC SPACE from the extracted spec (QC.md round 11):
+// half-lid calm eyes (lid line dy −0.03, black half-disc pupil hanging below, centre
+// dy −0.13), a TINY smile (arc centre (0,−0.28), r 0.17, bottom −0.45), NO nose, NO blush
+// (the reference face is clean white — the old pink cheek ellipses are gone).
+function drawEngFace(g, F, blink) {
+  g.strokeStyle = '#1c1420'; g.fillStyle = '#1c1420'; g.lineCap = 'round'; g.lineJoin = 'round';
+  if (blink) { for (const s of [-1, 1]) F.strokePts(F.ell(s * 0.36, -0.08, 0.13, 0.09, Math.PI * 1.08, Math.PI * 1.92, 20), 0.045, -0.08); } // closed-lid arcs
+  else { for (const s of [-1, 1]) { F.strokePts([[s * 0.56, -0.03], [s * 0.16, -0.07]], 0.05, -0.05); // lid line, slanting gently down toward the centre
+      F.fillPts(F.ell(s * 0.36, -0.07, 0.085, 0.08, Math.PI, Math.PI * 2, 20)); } } // half-disc pupil below the lid
+  F.strokePts(F.ell(0, -0.28, 0.17, 0.17, Math.PI * 1.15, Math.PI * 1.85, 20), 0.04, -0.35); // the tiny smile
 }
-// engineer face for the head shell — the same ink features (engFace), now wrapped on a sphere
-const engFaceOpenTex = partTex(512, 384, (g) => { for (const s of [-1, 1]) { g.fillStyle = 'rgba(233,183,150,0.16)'; g.beginPath(); g.ellipse(256 + s * 106, 238, 55, 30, 0, 0, 7); g.fill(); } engFace(g, 256, 200, 150, false); });
-const engFaceBlinkTex = partTex(512, 384, (g) => { engFace(g, 256, 200, 150, true); });
+const engFaceOpenTex = faceTexture((g, F) => drawEngFace(g, F, false));
+const engFaceBlinkTex = faceTexture((g, F) => drawEngFace(g, F, true));
 // pinstripe overall texture for the 3D torso (canvas centre = chest, via texture offset)
 const engTorsoTex3 = partTex(512, 256, (g) => {
   g.fillStyle = '#3a6ea8'; g.fillRect(0, 0, 512, 256);
@@ -620,14 +663,14 @@ function makeEngineer() {
   const legL = makeLeg3D(grp, -0.13), legR = makeLeg3D(grp, 0.14);
   // ROUND 9: a SPINE joint at the hips — the pour is a real body bend: the whole upper body
   // (torso, scarf, head, arms, sack) pitches from here while the legs stay planted on the dome.
-  const spine = new THREE.Group(); spine.position.set(0, 0.82, 0); grp.add(spine);
+  const spine = new THREE.Group(); spine.position.set(0, 0.76, 0); grp.add(spine); // round-11: 0.82→0.76 with the shorter legs (spec proportions)
   const torso = mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.62, 18), new THREE.MeshStandardMaterial({ map: engTorsoTex3, roughness: 0.75 }), 0, 0.27, 0, spine); torso.scale.set(1, 1, 0.74);
-  mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.18, 12), skinM, 0, 0.52, 0, spine); // neck
+  mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.18, 12), skinM, 0, 0.58, 0, spine); // neck (round-11: raised with the head pivot, spans 0.49–0.67 so no gap opens under the head)
   const scarf = new THREE.Group(); scarf.position.set(0.02, 0.575, 0.01); spine.add(scarf);
   const scarfM = new THREE.MeshStandardMaterial({ color: 0xf2b705, roughness: 0.7 });
   const ring = mesh(new THREE.TorusGeometry(0.155, 0.05, 10, 20), scarfM, 0, 0, 0, scarf); ring.rotation.x = Math.PI / 2;
   const flap = mesh(new THREE.BoxGeometry(0.15, 0.2, 0.035), scarfM, 0.03, -0.16, 0.15, scarf); flap.rotation.x = 0.15;
-  const headG = new THREE.Group(); headG.position.set(0, 0.56, 0.01); spine.add(headG); // pivot AT the neck — head pitches/turns from here
+  const headG = new THREE.Group(); headG.position.set(0, 0.66, 0.01); spine.add(headG); // pivot AT the neck — head pitches/turns from here (round-11: 0.56→0.66 — the torso zone is 0.94 D per spec, was 0.79 D)
   const hd = makeHead(0.34, engFaceOpenTex, engCap); hd.grp.position.set(0, 0.32, 0); headG.add(hd.grp);
   const sleeveM = new THREE.MeshStandardMaterial({ color: 0x3a6ea8, roughness: 0.75 });
   const armL = makeArm3D(sleeveM, inkM, inkM, spine, -0.30, 0.52, 0.06);
@@ -639,18 +682,29 @@ function makeEngineer() {
 }
 const ENG = makeEngineer();
 // ---- rival: sly laughing lean-out, ROUND 9 in 3D — volumetric head in the arched window ----
-// face for the head shell: the same sly features (lowered/raised brows, half-lid eyes,
-// handlebar moustache, open grin), drawn to sit below the 3D cap's band on the shell.
-const rivFaceTex = partTex(512, 384, (g) => {
-  const cx = 256, cy = 212; g.strokeStyle = '#1c1420'; g.fillStyle = '#1c1420'; g.lineCap = 'round';
-  g.lineWidth = 15; g.beginPath(); g.moveTo(cx - 100, cy - 58); g.quadraticCurveTo(cx - 58, cy - 44, cx - 24, cy - 52); g.stroke(); // LEFT brow lowered (sly)
-  g.beginPath(); g.moveTo(cx + 24, cy - 74); g.quadraticCurveTo(cx + 60, cy - 86, cx + 98, cy - 68); g.stroke(); // RIGHT brow raised high
-  g.lineWidth = 10; g.beginPath(); g.moveTo(cx - 92, cy - 22); g.lineTo(cx - 30, cy - 16); g.stroke(); g.beginPath(); g.arc(cx - 60, cy - 6, 8, 0, 7); g.fill(); // left half-lid eye
-  g.beginPath(); g.moveTo(cx + 30, cy - 18); g.lineTo(cx + 92, cy - 24); g.stroke(); g.beginPath(); g.arc(cx + 60, cy - 8, 8, 0, 7); g.fill(); // right half-lid eye
-  g.beginPath(); g.ellipse(cx, cy + 42, 62, 22, 0, 0, 7); g.fill(); // handlebar moustache
-  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(cx + s * 74, cy + 34, 40, 15, s * 0.35, 0, 7); g.fill(); g.beginPath(); g.arc(cx + s * 108, cy + 20, 11, 0, 7); g.fill(); g.beginPath(); g.arc(cx + s * 113, cy + 12, 6, 0, 7); g.fill(); }
-  g.beginPath(); g.ellipse(cx, cy + 86, 42, 21, 0, 0, Math.PI); g.fillStyle = '#8e1f24'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#1c1420'; g.stroke(); // open grin
-  g.fillStyle = '#fff'; g.fillRect(cx - 32, cy + 58, 64, 12); // teeth under the moustache
+// ROUND 11 — rival face redrawn in DISC SPACE from the extracted spec (QC.md round 11),
+// through the SAME faceTexture mapping as the engineer's face: asymmetric sly brows
+// (dy +0.44 — his left descends to the centre, his right is raised), half-lid eyes
+// (dy +0.22) with the gaze shifted viewer-left, the huge HANDLEBAR moustache (centre
+// dy −0.16, half-span 0.88, curled tips), and the open grin under it (centre dy −0.50,
+// dark-red interior, white teeth band at its top). Round 10's canvas-band drawing is
+// what compressed this face; in disc space every feature sits at its spec size/place.
+const rivFaceTex = faceTexture((g, F) => {
+  g.strokeStyle = '#1c1420'; g.fillStyle = '#1c1420'; g.lineCap = 'round'; g.lineJoin = 'round';
+  F.strokePts([[-0.64, 0.50], [-0.38, 0.44], [-0.14, 0.38]], 0.075, 0.44); // LEFT brow — descends toward the centre (scheming)
+  F.strokePts([[0.14, 0.42], [0.38, 0.49], [0.64, 0.56]], 0.075, 0.49); // RIGHT brow — raised, ascending outward
+  for (const s of [-1, 1]) { F.strokePts([[s * 0.54, 0.20], [s * 0.18, 0.17]], 0.045, 0.18); // sly half-lid lines
+    F.fillPts(F.ell(s * 0.36 - 0.03, 0.14, 0.08, 0.075, Math.PI, Math.PI * 2, 20)); } // half-disc pupils (centre dy +0.14 per spec), gaze shifted viewer-left
+  { const pts = []; for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); // handlebar moustache: sampled outline
+      let x = 0.88 * ca, y = -0.15 + 0.185 * sa;
+      if (sa > 0) y -= 0.075 * ca * ca; // top-centre dip
+      if (sa < 0 && Math.abs(ca) > 0.86) y += 0.10 * ((Math.abs(ca) - 0.86) / 0.14); // tips curl UP
+      if (sa < 0) y -= 0.02 * ca * ca; // centre bottom fullness
+      pts.push([x, y]); }
+    F.fillPts(pts); }
+  g.fillStyle = '#8e1f24'; F.fillPts(F.ell(0, -0.50, 0.36, 0.155, 0, Math.PI * 2, 44)); // open grin
+  g.strokeStyle = '#1c1420'; F.strokePts(F.ell(0, -0.50, 0.36, 0.155, 0, Math.PI * 2, 44), 0.035, -0.50, true);
+  g.fillStyle = '#fff'; F.fillPts(F.ell(0, -0.415, 0.29, 0.06, 0, Math.PI * 2, 32)); // teeth band across the grin's top
 });
 // red uniform texture for the 3D torso (canvas centre = chest, via texture offset)
 const rivTorsoTex3 = partTex(512, 256, (g) => {
@@ -665,7 +719,7 @@ function makeRival() {
   const grp = new THREE.Group(); scene.add(grp);
   const torso = mesh(new THREE.CylinderGeometry(0.26, 0.33, 0.42, 18), new THREE.MeshStandardMaterial({ map: rivTorsoTex3, roughness: 0.75 }), 0, 0.29, 0, grp); torso.scale.set(0.95, 1, 0.62); // round-10: NARROWER + shallower — the old chest was as wide as the window and bulged through the wall plane, reading as a trapezoid block pasted ON the cab; now the chest sits INSIDE the opening with dark interior + gold trim visible around it
   const headG = new THREE.Group(); headG.position.set(0, 0.44, 0.012); grp.add(headG); // pivot AT the neck
-  const hd = makeHead(0.40, rivFaceTex, rivCap); hd.grp.position.set(0, 0.42, 0); headG.add(hd.grp);
+  const hd = makeHead(0.36, rivFaceTex, rivCap); hd.grp.position.set(0, 0.42, 0); headG.add(hd.grp); // round-11: head r 0.40→0.36 — with the 3b seat lowered to grp y 2.26 the face is ≈0.60 of the window width (spec 0.55–0.65) and the taller spec cap still clears the arch (cap top ≈3.67 vs arch ≈3.79); head bottom (0.86−0.36=0.50) still meets the torso top exactly
   const rivSleeveM = new THREE.MeshStandardMaterial({ color: 0x8e1f28, roughness: 0.75 });
   const gloveM = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.6 });
   const armL = makeArm3D(rivSleeveM, rivSleeveM, gloveM, grp, -0.46, 0.40, 0.03, 'point'); // round-10: the pointing hand (fist + finger), not a ball
@@ -746,7 +800,7 @@ function billboard(m) { m.rotation.y = Math.atan2(camera.position.x - m.position
 const BLINK_ENG = f => (f >= 52 && f <= 54) || (f >= 226 && f <= 228);
 function engIdle(f, t) { // breathing + sway — never a frozen pose
   ENG.torso.scale.y = 1 + 0.018 * Math.sin(f * 0.21);
-  ENG.headG.position.y = 0.56 + 0.01 * Math.sin(f * 0.21 + 0.6);
+  ENG.headG.position.y = 0.66 + 0.01 * Math.sin(f * 0.21 + 0.6); // round-11: base follows the raised head pivot (0.66)
   ENG.grp.rotation.z = 0.012 * Math.sin(f * 0.09);
   ENG.faceMat.map = BLINK_ENG(f) ? engFaceBlinkTex : engFaceOpenTex;
 }
@@ -762,41 +816,43 @@ function update(f) {
   smokes.forEach(s => s.material.opacity = 0);
   // (round-8: dust-mote drift block removed with the motes themselves)
   let camPos, camLook;
-  if (f < 80) { // 1a SAND POUR — anticipation lean-back → forward bow, GRIP-LOCKED sack, stream measured from the sack mouth (round-7)
+  if (f < 80) { // 1a SAND POUR — the pour pose HELD from f0 (round-11 retime), GRIP-LOCKED sack, stream measured from the sack mouth
     const k = segIO(f, 0, 79); // camera: cubic ease-in-out push-in with a slight arc (parallax across the 3 layers)
     camPos = V3([-4.5, 4.2, 7.2], [-3.5, 3.75, 5.9], k); camPos.y += Math.sin(k * Math.PI) * 0.14; // round-9: camera lifted with the re-seated loco
     camLook = V3([1.0, 3.72, 0], [1.15, 3.62, 0], k);
     ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); // feet on the steam-dome top (world 3.47 after the body lift)
     engIdle(f, t); // idle FIRST — the pose below overrides its channels
-    const anti = segIO(f, 0, 13);                    // anticipation: crouch + lean back
-    const pour = clamp01((f - 13) / 58);
-    const pe = easeIO(pour); // round-9: cubic in-out — the bend gathers and settles instead of moving at one pace
-    ENG.grp.position.y = 3.47 - 0.05 * anti * (1 - pour);
-    ENG.grp.position.x = 0.15 + 0.13 * pe; // round-8: his whole body shifts toward the dome as the bow deepens
+    // ROUND 11 RETIME — the extracted reference pour is a HELD POSE (frames30_eng f001–f095):
+    // he OPENS the shot already pouring (sack tipped, stream running from f0), with NO
+    // anticipation crouch and NO lean-in ramp, and the shot cuts away mid-stream. The
+    // anticipation block and the 58-frame `pe` ramp are DELETED. What remains is the
+    // round-10 eye-approved pour pose, held, with only a gentle bob/sway over it.
+    const bobA = Math.sin(f * 0.073 + 1.2), bobB = Math.sin(f * 0.11), bobC = Math.sin(f * 0.11 + 0.5);
+    ENG.grp.position.y = 3.47 + 0.008 * bobA; // gentle bob (the reference sways a few px, nothing more)
+    ENG.grp.position.x = 0.28; // the round-10 end position (body shifted toward the dome), held from f0
     ENG.grp.rotation.x = 0;
-    ENG.grp.rotation.z = 0.10 * anti * (1 - pe) - 0.20 * pe + 0.012 * Math.sin(f * 0.09); // group lean toward the dome — the SPINE (below) now does the heavy bending
-    // ROUND 9: the bend itself — spine pitches forward AND rolls toward the dome, head pitches
-    // down at the neck. A 3D body folding at the waist, not a card tipping over.
-    ENG.spine.rotation.x = 0.34 * pe - 0.06 * anti * (1 - pe);
-    ENG.spine.rotation.z = -0.12 * pe;
+    ENG.grp.rotation.z = -0.20 + 0.012 * Math.sin(f * 0.09); // the held group lean toward the dome + idle sway
+    ENG.spine.rotation.x = 0.34 + 0.015 * bobB; // the held spine bend (round-10 value) with a breath of sway
+    ENG.spine.rotation.z = -0.12;
     // stance: left foot flat on the dome top, right foot stepped down the dome's edge curve (feet follow the surface)
-    ENG.legL.rotation.z = 0.05; ENG.legL.position.y = 0.8;
-    ENG.legR.rotation.z = -0.13; ENG.legR.position.y = 0.762;
-    // sack pose (grip centre + tilt) — both hands are then IK-solved onto its top corners, so the grip cannot drift or float
-    const gx = lerp(0.30, 0.58, pe), gy = lerp(0.94, 1.10, pe) - 0.04 * anti * (1 - pe); // round-8: sack carried UP and OVER the dome mouth
-    const tilt = lerp(0.05, 0.95, pe) - 0.12 * anti * (1 - pe); // round-8: sack tips to ≈54° (was 0.72 — still read as "holding a sack"); mouth ends above the dome opening
-    ENG.sack.visible = true; ENG.sack.position.set(gx, gy - 0.82, 0.16); ENG.sack.rotation.z = tilt; // spine-local (spine sits at grp y 0.82); z forward of the chest
+    ENG.legL.rotation.z = 0.05; ENG.legL.position.y = 0.74; // round-11: leg pivots follow the shorter legs (0.8→0.74)
+    ENG.legR.rotation.z = -0.13; ENG.legR.position.y = 0.702;
+    // sack pose — HELD at the round-10 end pose (grip centre + ≈54° tilt), swaying a touch;
+    // both hands are IK-solved onto its top corners every frame, so the grip cannot drift
+    const gx = 0.58, gy = 1.10;
+    const tilt = 0.95 + 0.03 * bobC;
+    ENG.sack.visible = true; ENG.sack.position.set(gx, gy - 0.76, 0.16); ENG.sack.rotation.z = tilt; // spine-local (spine sits at grp y 0.76 since round 11); z forward of the chest
     const ct = Math.cos(tilt), st = Math.sin(tilt);
-    aimArm(ENG.armR, 0.3, 0.52, gx + 0.24 * ct, gy - 0.82 + 0.24 * st, -1); // right hand -> sack top-right corner (spine-local targets)
-    aimArm(ENG.armL, -0.3, 0.52, gx - 0.24 * ct, gy - 0.82 - 0.24 * st, -1); // left hand -> sack top-left corner
-    ENG.headG.rotation.z = 0.07 * anti - 0.22 * pe;   // neck roll into the pour (round-10: softened — stacked with the old pitch it helped turn the face away from camera)
-    ENG.headG.rotation.x = 0.02 * pe;                 // round-10: the SPINE does the bending (0.34·pe ≈ 19.5°); the head now only tucks its chin — total ≈20°, face stays readable, eyes down at the dome (round-9's +0.38 stacked to ~41° and the face vanished into a dark ball)
-    ENG.headG.rotation.y = -0.20 * pe;                // neck: head TURNS toward the dome (round-10: eased back so the turn stops hiding the face)
-    ENG.torso.rotation.z = -0.10 * pe; // a little extra torso curl on top of the spine bend
-    ENG.scarf.rotation.z = -0.1 - 0.4 * pe + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through
+    aimArm(ENG.armR, 0.3, 0.52, gx + 0.24 * ct, gy - 0.76 + 0.24 * st, -1); // right hand -> sack top-right corner (spine-local targets)
+    aimArm(ENG.armL, -0.3, 0.52, gx - 0.24 * ct, gy - 0.76 - 0.24 * st, -1); // left hand -> sack top-left corner
+    ENG.headG.rotation.z = -0.22 + 0.01 * Math.sin(f * 0.13); // held neck roll into the pour (round-10 value) + a whisper of sway
+    ENG.headG.rotation.x = 0.02;                 // round-10: the SPINE does the bending; the head only tucks its chin — face stays readable, eyes down at the dome
+    ENG.headG.rotation.y = -0.20;                // neck: head turned toward the dome, held
+    ENG.torso.rotation.z = -0.10; // a little extra torso curl on top of the spine bend
+    ENG.scarf.rotation.z = -0.5 + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through (held-pose value)
     syncRod(blue);
     // sand stream: starts EXACTLY at the posed sack's mouth (measured, not guessed) and lands in the dome mouth
-    const act = seg01(f, 12, 20) * (1 - seg01(f, 70, 79));
+    const act = seg01(f, 0, 5); // round-11: the stream runs from f0 and is still running at the cut (the reference opens mid-pour and cuts away mid-stream — no fade-in from nothing, no fade-out)
     sandPts.visible = act > 0.02;
     if (sandPts.visible) { const pos = sandPts.geometry.attributes.position.array, ph = sandPts.userData.ph;
       ENG.grp.updateMatrixWorld(true);
@@ -827,7 +883,7 @@ function update(f) {
     blue.wheels.forEach(w => w.userData.spin(-roll / 0.8)); cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-roll / 0.42); })); syncRod(blue);
     ENG.grp.position.set(0.15 - roll, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
     ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.x = 0; // spine straight again after the pour
-    ENG.armR.grp.rotation.z = 2.45 + 0.06 * Math.sin(f * 0.14); ENG.armR.foreG.rotation.z = -0.25; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.03 * Math.sin(f * 0.1); ENG.headG.rotation.y = 0.05; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0.8; ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
+    ENG.armR.grp.rotation.z = 2.45 + 0.06 * Math.sin(f * 0.14); ENG.armR.foreG.rotation.z = -0.25; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.03 * Math.sin(f * 0.1); ENG.headG.rotation.y = 0.05; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0.74; // round-11: leg pivot follows the shorter legs ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
     ENG.scarf.rotation.z = -0.2 + 0.07 * Math.sin((f - 5) * 0.15);
     engIdle(f, t);
     badgePaid.visible = f >= 178; if (badgePaid.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 178, 190)); badgePaid.scale.set(bs, bs, 1); } // eased scale-in, no pop (round-7)
@@ -837,7 +893,7 @@ function update(f) {
     setXray(seg01(f, 210, 228), f); tuftsMeshRef.tufts.visible = false;
     ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
     ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.x = 0;
-    ENG.armR.grp.rotation.z = 2.45 + 0.08 * Math.sin(f * 0.3); ENG.armR.foreG.rotation.z = -0.3; ENG.sack.visible = false; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.04 * Math.sin(f * 0.12); ENG.headG.rotation.y = -0.25; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0.8; ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
+    ENG.armR.grp.rotation.z = 2.45 + 0.08 * Math.sin(f * 0.3); ENG.armR.foreG.rotation.z = -0.3; ENG.sack.visible = false; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.04 * Math.sin(f * 0.12); ENG.headG.rotation.y = -0.25; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0.74; // round-11: leg pivot follows the shorter legs ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
     ENG.scarf.rotation.z = -0.15 + 0.05 * Math.sin((f - 4) * 0.14);
     engIdle(f, t); syncRod(blue);
     badgeTon.visible = f >= 222; if (badgeTon.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 222, 234)); badgeTon.scale.set(bs, bs, 1); } // eased scale-in (round-7)
@@ -847,27 +903,31 @@ function update(f) {
     red.wheels.forEach(w => w.userData.spin(-(rx + 17) / 0.9));
     camPos = V3([6.5, 3.3, -5.5], [2.5, 2.7, -3.6], segIO(f, 279, 349)); camLook = V3([0, 2.2, 2.5], [-2.6, 2.5, 3.2], segIO(f, 279, 349)); // round-9: lifted with the re-seated red loco
     ENG.grp.visible = false;
-    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.05, 2.29, 2.477); RIV.grp.scale.setScalar(0.82); RIV.grp.rotation.y = Math.PI; // z 2.477 puts him BETWEEN the window wall (2.471) and the dark interior (2.483) — inside the opening; y lifted so his shoulders rest on the re-seated sill
-    RIV.headG.rotation.z = -0.04 + 0.03 * Math.sin(f * 0.4); RIV.headG.rotation.y = 0.15 * Math.sin(f * 0.23); RIV.headG.rotation.x = 0; // neck turn as he arrives (round-7)
+    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.05, 2.24, 2.477); RIV.grp.scale.setScalar(0.82); RIV.grp.rotation.y = Math.PI; // z 2.477 puts him BETWEEN the window wall (2.471) and the dark interior (2.483) — inside the opening; y lifted so his shoulders rest on the re-seated sill (round-11: seat −0.05 with the smaller spec head)
+    RIV.headG.rotation.z = -0.04 + 0.02 * Math.sin(f * 0.15); RIV.headG.rotation.y = 0.10 * Math.sin(f * 0.11); RIV.headG.rotation.x = 0; // round-11: in the reference wide shot he is essentially STILL, grinning in the window — the old 0.4 rad/f sway was a shake; slowed to a drift
     RIV.armL.grp.rotation.z = -0.4; RIV.armL.foreG.rotation.z = -0.2;
     RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85; // right forearm rests ON the sill (round-7)
     syncRod(red);
-  } else if (f < 407) { // 3b RIVAL CLOSE-UP — LAUGHING lean-out: head bob + shoulder shake + pointing wag (all eased, looping envelope)
+  } else if (f < 407) { // 3b RIVAL CLOSE-UP — the mocking grin HELD with a gentle ≈1 Hz head bob + slow tilt sway + pointing arm out (round-11 retime from the extracted reference laugh)
     red.group.position.x = -1.4; blue.group.position.x = 6.5; red.wheels.forEach(w => w.userData.spin(0.2)); syncRod(red); // blue loco stays off-frame (round-6d: any alongside position occludes the rival from a +x camera)
     camPos = V3([1.9, 3.15, -4.4], [1.0, 2.92, -3.75], segIO(f, 350, 380)); camLook = [-3.3, 2.72, 2.55]; // closer (round-7: rival head ~20% of frame height, was ~12%); round-9: lifted with the re-seated cab
     ENG.grp.visible = false;
     const laugh = 0.55 + 0.45 * Math.sin(f * 0.052); // slow envelope so the laugh breathes
-    RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.32 + 0.018 * Math.abs(Math.sin(f * 0.85)) * laugh, 2.477); RIV.grp.scale.setScalar(0.95); RIV.grp.rotation.y = Math.PI; // round-10: scaled DOWN (1.15→0.95) and seated so his chest emerges at the sill and the full arch + gold trim read AROUND him (at 1.15 his cap touched the arch top and hid it); z inside the window hole (see 3a note)
-    RIV.headG.rotation.z = -0.06 + 0.055 * Math.sin(f * 0.85) * laugh;
-    RIV.headG.rotation.y = 0.1 * Math.sin(f * 0.42) * laugh; // neck turns as he laughs (round-7)
-    RIV.headG.rotation.x = 0.07 * Math.abs(Math.sin(f * 0.85)) * laugh; // round-9: the 3D head NODS with the laugh bob
-    RIV.headG.position.y = 0.44 + 0.028 * Math.abs(Math.sin(f * 0.85)) * laugh;
-    RIV.armL.grp.rotation.z = -1.15 + 0.1 * Math.sin(f * 0.6) * laugh; // round-10: the pointing arm (now a full sleeved arm + pointing glove) angles out and slightly DOWN so the hand lands at sill height, pointing out of the window (round-8's −1.35 aimed it flat — a red lever with a white ball)
-    RIV.armL.foreG.rotation.z = -0.2 + 0.06 * Math.sin(f * 0.6 + 0.7) * laugh; // elbow works with the wag
+    // ROUND 11 RETIME — the extracted reference laugh (frames30_rival f025–f067) is a HELD
+    // mocking grin with a GENTLE ≈1 Hz head bob and a slow tilt sway — not a shake. The old
+    // sin(f·0.85) bob ran at ≈4 Hz. The grin itself never opens/closes (no face swap).
+    const lbob = Math.abs(Math.sin(f * 0.19)) * laugh; // ≈0.55 s bounce, enveloped
+    RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.26 + 0.012 * lbob, 2.477); RIV.grp.scale.setScalar(0.95); RIV.grp.rotation.y = Math.PI; // round-11: seat 2.32→2.26 for the smaller spec head (face ≈0.60 of the window width, taller cap clears the arch); z inside the window hole (see 3a note)
+    RIV.headG.rotation.z = -0.05 + 0.03 * Math.sin(f * 0.13) * laugh; // slow tilt sway
+    RIV.headG.rotation.y = 0.08 * Math.sin(f * 0.09) * laugh; // a slow drift of a turn, not a wag
+    RIV.headG.rotation.x = 0.05 * lbob; // the head NODS gently with the bob
+    RIV.headG.position.y = 0.44 + 0.02 * lbob;
+    RIV.armL.grp.rotation.z = -1.15 + 0.06 * Math.sin(f * 0.17) * laugh; // the pointing arm stays out of the window (round-10 build), wag slowed to the laugh's tempo
+    RIV.armL.foreG.rotation.z = -0.2 + 0.04 * Math.sin(f * 0.17 + 0.7) * laugh; // elbow works with the wag
     RIV.armR.grp.visible = false; // right arm stays inside the cab (round-6b: dangling glove read as a floating ball)
   } else { // beyond implemented shots: hold last composition (shots 4-13 per SPEC)
     red.group.position.x = -1.4; blue.group.position.x = 6.5; camPos = [1.0, 2.92, -3.75]; camLook = [-3.3, 2.72, 2.55];
-    ENG.grp.visible = false; RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.32, 2.477); RIV.grp.scale.setScalar(0.95); RIV.grp.rotation.y = Math.PI; RIV.armR.grp.visible = false; syncRod(red); // round-10: same seat/scale as 3b
+    ENG.grp.visible = false; RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.26, 2.477); RIV.grp.scale.setScalar(0.95); RIV.grp.rotation.y = Math.PI; RIV.armR.grp.visible = false; syncRod(red); // round-11: same seat/scale as 3b
   }
   camera.position.copy(typeof camPos[0] === 'number' ? new THREE.Vector3(...camPos) : camPos);
   camera.lookAt(typeof camLook[0] === 'number' ? new THREE.Vector3(...camLook) : camLook);
