@@ -1,1 +1,1 @@
-{"chunks": 17, "fps": 30, "project": "topic-k8r-full-v3", "run": "1", "title": "Topic K8R Full V3", "total_frames": 1513}
+{"chunks":1,"fps":30,"frame_times_s":[1.0,3.6,8.0,12.0],"frames":[30,108,240,360],"frames_only":true,"project":"sand-train-proofs","run":"11","title":"Sand Train Proofs Round 11","total_frames":361}
