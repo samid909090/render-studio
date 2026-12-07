@@ -15,7 +15,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.32;
+renderer.toneMappingExposure = 1.18; // round-8: lower — the 1.32 wash read as glow/blur (Abid: painting-like)
 renderer.autoClear = false;
 
 const scene = new THREE.Scene();
@@ -26,7 +26,7 @@ const scene = new THREE.Scene();
   g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
 }
-scene.fog = new THREE.Fog(0xd8e4ee, 48, 170); // distance haze on the far layer (round-6b: was 30/115, bleached the hills)
+scene.fog = new THREE.Fog(0xd8e4ee, 115, 250); // round-8: MUCH weaker — distance haze only at the far ridge; the old 48/170 fog was half the "painting" wash
 const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 240);
 scene.add(camera);
 
@@ -40,7 +40,7 @@ sun.shadow.camera.top = 14; sun.shadow.camera.bottom = -6;
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
 scene.add(sun); scene.add(sun.target);
 const fill = new THREE.DirectionalLight(0xbfd6ff, 0.35); fill.position.set(-6, 3, -6); scene.add(fill);
-const fill2 = new THREE.DirectionalLight(0xffdfae, 0.55); fill2.position.set(-2, 4, 10); scene.add(fill2); // warm camera-side fill (round-7: +z faces — cab side, panels — no longer fall to black)
+const fill2 = new THREE.DirectionalLight(0xffdfae, 0.8); fill2.position.set(-2, 4, 10); scene.add(fill2); // warm camera-side fill (round-7/8: +z faces — cab side, panels — must not fall to black)
 const bounce = new THREE.DirectionalLight(0xff9a3c, 0.5); bounce.position.set(2, 1.2, -7); scene.add(bounce);
 { // procedural environment so metals read as metal
   const env = new THREE.Scene();
@@ -108,28 +108,8 @@ function groundTex() {
   for (let i = 0; i < 2400; i++) { g.globalAlpha = 0.12 + srand() * 0.2; g.strokeStyle = ['#86a04e', '#5c7034', '#a8b06a'][(srand() * 3) | 0]; g.lineWidth = 1.1; const x = srand() * S, y = srand() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (srand() - 0.5) * 3, y - 3 - srand() * 4); g.stroke(); }
   g.globalAlpha = 1; return toTex(cv, 9);
 }
-// DENSE forest hill (round-7): fine leaf-cluster noise ONLY — no big blobs. Deep-green
-// layered canopy: dark mass + thousands of tiny clusters + trunk streaks + jagged silhouette.
-function foliageTex() {
-  const Wd = 2048, Ht = 1024, [cv, g] = cnv(Wd, Ht);
-  const ridge = g.createLinearGradient(0, 120, 0, Ht); ridge.addColorStop(0, '#33512a'); ridge.addColorStop(1, '#1e3a18');
-  g.fillStyle = ridge; g.beginPath(); g.moveTo(0, Ht);
-  for (let x = 0; x <= Wd; x += 16) g.lineTo(x, 235 + Math.sin(x * 0.006) * 70 + Math.sin(x * 0.023) * 22 + (srand() - 0.5) * 26); // irregular canopy silhouette, fine steps
-  g.lineTo(Wd, Ht); g.closePath(); g.fill();
-  // vertical canopy shading streaks (distant trunks / shadow columns)
-  for (let i = 0; i < 450; i++) { const x = srand() * Wd, y = 240 + srand() * (Ht - 260), len = 30 + srand() * 90; g.globalAlpha = 0.10 + srand() * 0.16; g.fillStyle = srand() > 0.4 ? '#12260d' : '#476b32'; g.fillRect(x, y, 2 + srand() * 4, len); }
-  // fine leaf clusters: many tiny dabs, dark palette, rare sunlit flecks near the top
-  const greens = ['#24491a', '#2f5c20', '#3d6b28', '#4d7a33', '#274d1a', '#1c3a12'];
-  for (let i = 0; i < 7000; i++) { const x = srand() * Wd, y = 225 + Math.pow(srand(), 0.8) * (Ht - 245);
-    const topBias = 1 - (y - 225) / (Ht - 225);
-    for (let j = 0; j < 3; j++) { const r = 1.6 + srand() * 3.6; g.globalAlpha = 0.45 + srand() * 0.45; g.fillStyle = greens[(srand() * greens.length) | 0]; if (srand() < topBias * 0.16) g.fillStyle = '#5d8a3a'; g.beginPath(); g.ellipse(x + (srand() - 0.5) * 7, y + (srand() - 0.5) * 7, r, r * 0.8, srand() * 3, 0, 7); g.fill(); } }
-  // pinpoint speckle for grain at screen scale
-  for (let i = 0; i < 4500; i++) { const x = srand() * Wd, y = 230 + srand() * (Ht - 250); g.globalAlpha = 0.25 + srand() * 0.4; g.fillStyle = srand() > 0.5 ? '#16290e' : '#527a38'; g.fillRect(x, y, 1.6, 1.6); }
-  g.globalAlpha = 1; g.fillStyle = '#7a5c3e'; g.beginPath(); g.moveTo(300, Ht); g.lineTo(428, 190); g.lineTo(498, 190); g.lineTo(486, Ht); g.fill(); // track scar (narrower, darker)
-  g.fillStyle = 'rgba(70,50,30,0.6)'; for (let i = 0; i < 420; i++) { const t = srand(); g.fillRect(392 + t * 34 + (srand() - 0.5) * 12, 205 + t * (Ht - 220), 5, 3); }
-  const hz = g.createLinearGradient(0, Ht - 260, 0, Ht); hz.addColorStop(0, 'rgba(216,228,238,0)'); hz.addColorStop(1, 'rgba(216,228,238,0.45)'); g.fillStyle = hz; g.fillRect(0, Ht - 260, Wd, 260);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
+// ROUND 8: foliageTex() DELETED — the speckled canvas texture on flat planes WAS the
+// painted-dot hill (Abid's verdict). Hills are displaced geometry now (see makeRidge).
 // metallic copper gradient (runs along tube length)
 function copperTex() {
   const [cv, g] = cnv(256, 32); const gr = g.createLinearGradient(0, 0, 0, 32);
@@ -152,7 +132,7 @@ function inkEdges(mesh, op = 0.4) { const e = new THREE.LineSegments(new THREE.E
 // ---- materials (every surface textured — no flat fills) ----
 const tealTex = metalTex('#2e7ea6', '#174a66', '#57a7c9');
 const redTex = metalTex('#a8232a', '#5e1116', '#c94a4a');
-const navyTex = metalTex('#22364e', '#101d2e', '#3d5a7d');
+const navyTex = metalTex('#33506e', '#1b3049', '#5d82a8'); // round-8: lightened ~40% — the old navy fell to a featureless BLACK SLAB on the cab side at t=1.0
 const M = {
   teal: new THREE.MeshStandardMaterial({ map: tealTex, roughness: 0.38, metalness: 0.5 }),
   tealDark: new THREE.MeshStandardMaterial({ map: navyTex, roughness: 0.45, metalness: 0.55 }),
@@ -172,7 +152,7 @@ const M = {
   pipeGlow: new THREE.MeshStandardMaterial({ color: 0xffe9a3, roughness: 0.3, emissive: 0xffc93c, emissiveIntensity: 1.6 }),
   domeXray: new THREE.MeshBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.55, depthWrite: false }), // translucent glowing dome in X-ray (round-6b)
   xray: new THREE.MeshBasicMaterial({ color: 0x1273cc, transparent: true, opacity: 0.55, depthWrite: false }),
-  xrayBody: new THREE.MeshBasicMaterial({ color: 0x1273cc, transparent: true, opacity: 0, depthWrite: false }), // round-7: body X-ray fades with k (was a hard material swap = pop)
+  xrayBody: new THREE.MeshBasicMaterial({ color: 0x0d6ad2, transparent: true, opacity: 0, depthWrite: false }), // round-7: body X-ray fades with k (was a hard material swap = pop); round-8: richer glass blue
   coal: new THREE.MeshStandardMaterial({ color: 0x14151a, roughness: 0.95 }),
 };
 
@@ -198,32 +178,97 @@ function makeTrack(z) {
   sl.receiveShadow = true; g.add(sl); return g;
 }
 makeTrack(0); makeTrack(3.6);
-{ // BACKGROUND layer: dense-forest hill planes (alpha canopy edge) both sides + haze handled by fog
-  const hTex = foliageTex();
-  const mkHill = (x, y, z, ry) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(135, 66), new THREE.MeshBasicMaterial({ map: hTex, transparent: true, side: THREE.DoubleSide, fog: false })); p.position.set(x, y, z); p.rotation.y = ry; scene.add(p); };
-  mkHill(-4, 19, 44, 0); mkHill(2, 19, -48, 0);
-  // MID layer: darker tree line between station and hill (parallax layer)
-  const leafM = new THREE.MeshStandardMaterial({ map: woodTex('#557f36', '#3c5c24', '#719a48', 3), roughness: 1 });
-  const leafD = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }); // white base — per-instance greens via setColorAt (round-6b)
-  const trees = new THREE.InstancedMesh(new THREE.ConeGeometry(1.15, 3.4, 7), leafD, 64);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.14, 1.1, 6), M.woodDark, 64);
+{ // ROUND 8 grip detail: a dusting of spilled sand ON the rail heads under the blue drivers — the
+  // sand system visibly reaches the rail. Subtle and static; wheel/rail contact geometry untouched (f0108 was PASS).
+  const dustM = new THREE.MeshStandardMaterial({ color: 0xd9bd7f, roughness: 1 });
+  for (const dz of [-0.72, 0.72]) { const d = box(3.8, 0.018, 0.13, dustM, 0.35, 0.342, dz); d.castShadow = false; }
+}
+{ // BACKGROUND layer — ROUND 8: REAL HILL GEOMETRY (Abid: the painted planes read as a painting).
+  // Displaced ridge meshes with vertex-coloured grass/rock + detail texture, lit by the sun —
+  // slopes shade directionally, nothing is a flat dotted card any more. Local space: +z runs
+  // UPHILL away from the track (near edge z=0), the mesh is then rotated into place.
+  const hillDetailTex = groundTex(); hillDetailTex.repeat.set(30, 12);
+  const ridgeNoise = (x, z) => Math.sin(x * 0.11 + z * 0.043) * 0.5 + Math.sin(x * 0.031 - z * 0.09) * 0.9 + Math.sin((x + z) * 0.021) * 1.3; // smooth deterministic swell
+  const ridgeH = (x, z, seed = 0) => { const u = clamp01(z / 46); const base = 21 * Math.pow(u, 1.35) * (0.78 + 0.3 * Math.sin(x * 0.017 + seed)); return base + ridgeNoise(x + seed * 13.7, z) * (0.35 + 2.4 * u) - 0.4; };
+  function makeRidge(seed, hScale = 1) {
+    const Wd = 190, Dp = 50, geo = new THREE.PlaneGeometry(Wd, Dp, 104, 30); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, Dp / 2);
+    const pos = geo.attributes.position, cols = [];
+    const cGrass = new THREE.Color('#46682c'), cGrass2 = new THREE.Color('#5d7d36'), cDry = new THREE.Color('#77813f'), cRock = new THREE.Color('#6f6257'), cRockD = new THREE.Color('#524a41'), tmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), z = pos.getZ(i), h = ridgeH(x, z, seed) * hScale; pos.setY(i, h);
+      const n = 0.5 + 0.5 * Math.sin(x * 0.23 + z * 0.31 + seed * 3) * Math.sin(x * 0.061 - z * 0.17);
+      tmp.copy(cGrass).lerp(cGrass2, n); if (h > 13 * hScale) tmp.lerp(cDry, clamp01((h / hScale - 13) / 9) * 0.6); // sun-dried crests
+      const rockiness = Math.max(0, Math.sin(x * 0.145 - z * 0.21 + seed) + Math.sin(x * 0.052 + z * 0.083) - 1.25); // patchy exposed rock
+      if (rockiness > 0) tmp.lerp(rockiness > 0.45 ? cRockD : cRock, Math.min(1, rockiness * 1.6));
+      tmp.multiplyScalar(0.82 + 0.3 * (0.5 + 0.5 * Math.sin(x * 0.53 + z * 0.77))); // fine value grain — no flat fills
+      cols.push(tmp.r, tmp.g, tmp.b); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: hillDetailTex, vertexColors: true, roughness: 1 }));
+    m.receiveShadow = true; scene.add(m); return m;
+  }
+  const hillA = makeRidge(0); hillA.position.set(0, 0, -30); hillA.rotation.y = Math.PI;       // backdrop for shots 1–2 (cameras on +z)
+  const hillB = makeRidge(2.7); hillB.position.set(0, 0, 31);                                   // backdrop for shot 3 (cameras on −z)
+  const hillC = makeRidge(5.1, 0.66); hillC.position.set(-54, 0, 0); hillC.rotation.y = -Math.PI / 2; // aerial side ridges
+  const hillD = makeRidge(8.3, 0.66); hillD.position.set(54, 0, 0); hillD.rotation.y = Math.PI / 2;
+  { // dirt track scar climbing hill A (geometry hugging the slope — was a painted tan slab on the old plane)
+    const sg = new THREE.PlaneGeometry(2.6, 47, 1, 26); sg.rotateX(-Math.PI / 2); sg.translate(0, 0, 23.5);
+    const sp = sg.attributes.position;
+    for (let i = 0; i < sp.count; i++) { const lx = -9 + sp.getX(i), lz = sp.getZ(i); sp.setY(i, ridgeH(lx, lz, 0) + 0.07); }
+    sg.computeVertexNormals();
+    const scar = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: noiseTex('#6d5136', ['#7d5f3e', '#59422a', '#86704e'], 1500), roughness: 1 }));
+    scar.position.set(0, 0, -30); scar.rotation.y = Math.PI; scar.receiveShadow = true; scene.add(scar);
+  }
+  // MID layer: tree line — ROUND 8: single cones are GONE. Each tree = a trunk + an irregular
+  // displaced-icosahedron canopy (real geometry, sun-shaded), per-instance greens.
+  const leafTexC = woodTex('#557f36', '#3c5c24', '#719a48', 3);
+  const canopyGeo = new THREE.IcosahedronGeometry(1.55, 1);
+  { const cp = canopyGeo.attributes.position; for (let i = 0; i < cp.count; i++) { const j = 0.78 + 0.34 * (0.5 + 0.5 * Math.sin(i * 12.9898) * Math.sin(i * 78.233)); cp.setXYZ(i, cp.getX(i) * j, cp.getY(i) * j * 0.82, cp.getZ(i) * j); } canopyGeo.computeVertexNormals(); }
+  const leafD = new THREE.MeshStandardMaterial({ map: leafTexC, roughness: 1 }); // per-instance greens via setColorAt
+  const NT = 64, NS = 36;
+  const trees = new THREE.InstancedMesh(canopyGeo, leafD, NT + NS);
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.15, 2.3, 6), M.woodDark, NT + NS);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
-  const treePal = ['#2f5c20', '#3d6b28', '#274d1a', '#466e2c', '#38542a'], _tc = new THREE.Color(); // deepened (round-7: pale lime cones clashed with the forest)
-  for (let i = 0; i < 64; i++) { const side = i % 2 ? 1 : -1; const x = -40 + srand() * 80, z = side * (20 + srand() * 12), sc = 0.55 + srand() * 0.85;
-    pv.set(x, 0.55 * sc, z); sv.set(sc, sc, sc); m4.compose(pv, q, sv); trunks.setMatrixAt(i, m4);
-    pv.y = (1.1 + 1.7) * sc; m4.compose(pv, q, sv); trees.setMatrixAt(i, m4);
-    trees.setColorAt(i, _tc.set(treePal[(srand() * treePal.length) | 0])); }
+  const treePal = ['#2f5c20', '#3d6b28', '#274d1a', '#466e2c', '#38542a', '#527a38'], _tc = new THREE.Color();
+  const putTree = (idx, x, yBase, z, sc) => { const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3.1, 0));
+    pv.set(x, yBase + 1.15 * sc, z); sv.set(sc, sc, sc); m4.compose(pv, qq, sv); trunks.setMatrixAt(idx, m4);
+    pv.y = yBase + (2.3 + 1.15) * sc; sv.set(sc * (0.9 + srand() * 0.35), sc * 0.9, sc * (0.9 + srand() * 0.35)); m4.compose(pv, qq, sv); trees.setMatrixAt(idx, m4);
+    trees.setColorAt(idx, _tc.set(treePal[(srand() * treePal.length) | 0])); };
+  for (let i = 0; i < NT; i++) { const side = i % 2 ? 1 : -1; putTree(i, -42 + srand() * 84, 0, side * (17 + srand() * 10), 0.55 + srand() * 0.85); } // flat tree line at the hill foot
+  for (let i = 0; i < NS; i++) { const onA = i % 2 === 0, lx = -70 + srand() * 140, lz = 6 + srand() * 26, sc = 0.6 + srand() * 0.9; // ON the slopes (y from the same ridge profile)
+    if (onA) putTree(NT + i, -lx, ridgeH(lx, lz, 0) - 0.15, -30 - lz, sc); else putTree(NT + i, lx, ridgeH(lx, lz, 2.7) - 0.15, 31 + lz, sc); }
   trees.instanceColor.needsUpdate = true;
-  trees.castShadow = true; scene.add(trees, trunks);
+  trees.castShadow = true; trunks.castShadow = true; scene.add(trees, trunks);
   // FOREGROUND layer: grass tufts + rocks + a lineside post (near-camera parallax)
   const tuftTex = textTex(128, 128, (g) => { g.clearRect(0, 0, 128, 128); for (let i = 0; i < 26; i++) { g.strokeStyle = ['#5c7034', '#75904a', '#86a04e'][(srand() * 3) | 0]; g.lineWidth = 3.4; g.beginPath(); const x = 14 + srand() * 100; g.moveTo(x, 128); g.quadraticCurveTo(x + (srand() - 0.5) * 22, 74, x + (srand() - 0.5) * 40, 14 + srand() * 44); g.stroke(); } });
   const tuftM = new THREE.MeshBasicMaterial({ map: tuftTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
-  const tufts = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.85, 0.7), tuftM, 130); tuftsMeshRef.tufts = tufts;
-  for (let i = 0; i < 130; i++) { const side = i % 2 ? 1 : -1; const x = -30 + srand() * 60, z = 1.8 + side * (3.4 + srand() * 2.6), sc = 0.7 + srand() * 0.9;
-    pv.set(x, 0.33, z); sv.set(sc, sc, sc); const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3, 0)); m4.compose(pv, qq, sv); tufts.setMatrixAt(i, m4); }
-  scene.add(tufts);
-  const rockM = new THREE.MeshStandardMaterial({ map: gravelTex(), roughness: 1 });
-  for (let i = 0; i < 12; i++) { const r = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16 + srand() * 0.22, 0), rockM); r.position.set(-24 + srand() * 48, 0.1, 4.6 + srand() * 2.4); r.castShadow = true; scene.add(r); }
+  const tuftGrp = new THREE.Group(); tuftsMeshRef.tufts = tuftGrp; scene.add(tuftGrp); // round-8: CROSSED plane pairs (X shape from every angle, not one flat card)
+  for (const extra of [0, Math.PI / 2]) { const tufts = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.85, 0.7), tuftM, 130); tuftGrp.add(tufts);
+    _seed = 424242; // same placement for both crossed halves
+    for (let i = 0; i < 130; i++) { const side = i % 2 ? 1 : -1; const x = -30 + srand() * 60, z = 1.8 + side * (3.4 + srand() * 2.6), sc = 0.7 + srand() * 0.9;
+      pv.set(x, 0.33, z); sv.set(sc, sc, sc); const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3 + extra, 0)); m4.compose(pv, qq, sv); tufts.setMatrixAt(i, m4); } }
+  // ROUND 8 plants: low bushes — clustered displaced blobs in varied greens (geometry, not dots)
+  const bushGeo = new THREE.IcosahedronGeometry(0.5, 1);
+  { const bp = bushGeo.attributes.position; for (let i = 0; i < bp.count; i++) { const j = 0.8 + 0.32 * (0.5 + 0.5 * Math.sin(i * 39.7) * Math.sin(i * 11.3)); bp.setXYZ(i, bp.getX(i) * j, bp.getY(i) * j * 0.72, bp.getZ(i) * j); } bushGeo.computeVertexNormals(); }
+  const bushes = new THREE.InstancedMesh(bushGeo, leafD, 110);
+  for (let i = 0; i < 110; i++) { const kind = i % 3; let x, y, z;
+    if (kind === 0) { const side = i % 2 ? 1 : -1; x = -34 + srand() * 68; z = side * (2.7 + srand() * 3.4); y = 0.1; } // lineside
+    else if (kind === 1) { x = -20 + srand() * 44; z = 7 + srand() * 6; y = 0.1; } // around the station
+    else { const onA = i % 2 === 0, lx = -60 + srand() * 120, lz = 3 + srand() * 18; if (onA) { x = -lx; z = -30 - lz; y = ridgeH(lx, lz, 0); } else { x = lx; z = 31 + lz; y = ridgeH(lx, lz, 2.7); } } // on the slopes
+    const sc = 0.55 + srand() * 1.15; pv.set(x, y + 0.16 * sc, z); sv.set(sc * (0.9 + srand() * 0.5), sc, sc * (0.9 + srand() * 0.5));
+    const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3.1, 0)); m4.compose(pv, qq, sv); bushes.setMatrixAt(i, m4);
+    bushes.setColorAt(i, _tc.set(treePal[(srand() * treePal.length) | 0])); }
+  bushes.instanceColor.needsUpdate = true; bushes.castShadow = true; scene.add(bushes);
+  // ROUND 8 rocks: displaced detail-1 icosahedra, grey-brown rock texture — lineside, foreground, and on the slopes
+  const rockGeo = new THREE.IcosahedronGeometry(1, 1);
+  { const rp = rockGeo.attributes.position; for (let i = 0; i < rp.count; i++) { const j = 0.72 + 0.45 * (0.5 + 0.5 * Math.sin(i * 17.31) * Math.sin(i * 47.77)); rp.setXYZ(i, rp.getX(i) * j, rp.getY(i) * j * 0.78, rp.getZ(i) * j); } rockGeo.computeVertexNormals(); }
+  const rockM = new THREE.MeshStandardMaterial({ map: noiseTex('#6b6259', ['#7d7468', '#59524a', '#867c6e', '#4a443d'], 2600), roughness: 1 });
+  const rocks = new THREE.InstancedMesh(rockGeo, rockM, 34);
+  for (let i = 0; i < 34; i++) { let x, y, z, sc;
+    if (i < 14) { const side = i % 2 ? 1 : -1; x = -26 + srand() * 52; z = side * (2.5 + srand() * 3.6); sc = 0.14 + srand() * 0.3; y = 0.02; } // lineside stones
+    else if (i < 20) { x = -14 + srand() * 30; z = 4.4 + srand() * 2.6; sc = 0.4 + srand() * 0.5; y = 0.05; contactShadow(scene, sc * 2.4, sc * 1.9, x, z, 0.45); } // big foreground rocks + contact shadow
+    else { const onA = i % 2 === 0, lx = -56 + srand() * 112, lz = 4 + srand() * 22; sc = 0.3 + srand() * 0.8; if (onA) { x = -lx; z = -30 - lz; y = ridgeH(lx, lz, 0) - sc * 0.3; } else { x = lx; z = 31 + lz; y = ridgeH(lx, lz, 2.7) - sc * 0.3; } }
+    pv.set(x, y + sc * 0.32, z); sv.set(sc * (0.85 + srand() * 0.5), sc, sc * (0.85 + srand() * 0.5));
+    const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(srand() * 0.6, srand() * 3.1, srand() * 0.6)); m4.compose(pv, qq, sv); rocks.setMatrixAt(i, m4); }
+  rocks.castShadow = true; rocks.receiveShadow = true; scene.add(rocks);
   const post = box(0.14, 1.7, 0.14, M.woodDark, -3.4, 0.85, 5.2); inkEdges(post, 0.3);
   const arm = box(0.7, 0.09, 0.09, M.woodDark, -3.15, 1.5, 5.2); inkEdges(arm, 0.3);
 }
@@ -275,6 +320,11 @@ function archWindow(w, h, mat) { // window with ARCHED top (ref cabs) — shape 
   s.moveTo(-r, -h / 2); s.lineTo(r, -h / 2); s.lineTo(r, h / 2 - r); s.absarc(0, h / 2 - r, r, 0, Math.PI, false); s.lineTo(-r, -h / 2);
   const m = new THREE.Mesh(new THREE.ShapeGeometry(s, 20), mat); return m;
 }
+function archPathAt(cx, cy, w, h) { const p = new THREE.Path(); const r = w / 2, y0 = cy - h / 2, yT = cy + h / 2 - r; // arched outline as a Path (for holes)
+  p.moveTo(cx - r, y0); p.lineTo(cx + r, y0); p.lineTo(cx + r, yT); p.absarc(cx, yT, r, 0, Math.PI, false); p.lineTo(cx - r, y0); return p; }
+function archShapeAt(cx, cy, w, h) { const s = new THREE.Shape(); const r = w / 2, y0 = cy - h / 2, yT = cy + h / 2 - r; // arched outline as a Shape
+  s.moveTo(cx - r, y0); s.lineTo(cx + r, y0); s.lineTo(cx + r, yT); s.absarc(cx, yT, r, 0, Math.PI, false); s.lineTo(cx - r, y0); return s; }
+const cabInteriorM = new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness: 1 }); // near-black cab interior seen through the window hole
 function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   const g = new THREE.Group(); scene.add(g);
   const parts = { group: g, wheels: [], bodyMats: [], xrayMats: [] };
@@ -299,10 +349,20 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   { const rg = new THREE.CylinderGeometry(1.05, 1.05, 2.2, 14, 1, false, 0, Math.PI); rg.scale(0.28, 1, 1); // shallow barrel curve
     const roof = new THREE.Mesh(rg, M.roofBlue); roof.rotation.z = Math.PI / 2; roof.position.set(-1.95, 3.02, 0); roof.castShadow = true; g.add(roof); } // curved cab roof (round-6b: was a flat slab)
   // cab panel mouldings (red loco reads panelled in the ref)
-  for (const px of [-2.55, -1.35]) { const pm = box(1.05, 1.15, 0.03, o.panel, px, 1.72, (o.winZ > 0 ? 1 : -1) * 0.99, g); pm.castShadow = false; }
-  const win = archWindow(0.92, 1.05, M.black); win.position.set(-1.8, 2.42, o.winZ); if (o.winZ < 0) win.rotation.y = Math.PI; g.add(win); parts.win = win;
-  const winTrim = archWindow(1.04, 1.17, M.gold); winTrim.position.set(-1.8, 2.42, o.winZ * 0.995); if (o.winZ < 0) winTrim.rotation.y = Math.PI; g.add(winTrim); winTrim.renderOrder = -1;
-  if (o.label) { const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.8), new THREE.MeshBasicMaterial({ map: textTex(144, 196, (c) => { c.clearRect(0, 0, 144, 196); c.fillStyle = '#e8a91c'; c.font = 'bold 150px Georgia,serif'; c.textAlign = 'center'; c.fillText(o.label, 72, 158); }), transparent: true })); lab.position.set(-2.52, 1.62, o.winZ * 1.01); if (o.winZ < 0) lab.rotation.y = Math.PI; g.add(lab); parts.label = lab; } // round-7: "1" moved onto the left cab panel, clear of the rival + caption (was centre-under-window, always covered)
+  for (const px of [-2.55, -1.35]) { const pm = box(1.05, 0.78, 0.03, o.panel, px, 1.28, (o.winZ > 0 ? 1 : -1) * 0.99, g); pm.castShadow = false; } // round-8: mouldings moved fully BELOW the window hole (span y 0.89–1.67 vs hole bottom 1.795) — at the old y they blocked the hole's lower corners and read as the dark slab under the rival's face
+  // ROUND 8: the window is a REAL OPENING — cab-side wall panel with an arched HOLE punched in it,
+  // a near-black interior plate behind the hole, and a gold trim RING. A character standing in the
+  // hole is occluded by the wall outside the arch → he reads as INSIDE the cab leaning out, not as
+  // a card pasted onto a solid box (the round-7 t=12.0 failure).
+  const holeCx = o.winZ > 0 ? 0.15 : -0.15; // shape-local x of the hole centre (panel is Y-flipped on −z faces, which mirrors x back)
+  const wallShape = new THREE.Shape(); wallShape.moveTo(-0.95, -1.075); wallShape.lineTo(0.95, -1.075); wallShape.lineTo(0.95, 1.075); wallShape.lineTo(-0.95, 1.075); wallShape.closePath();
+  wallShape.holes.push(archPathAt(holeCx, 0.47, 1.0, 1.25));
+  const wall = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 20), o.main); wall.position.set(-1.95, 1.95, o.winZ); if (o.winZ < 0) wall.rotation.y = Math.PI; wall.receiveShadow = true; g.add(wall); parts.win = wall;
+  const interior = archWindow(1.34, 1.6, cabInteriorM); interior.position.set(-1.8, 2.42, o.winZ * 0.99); if (o.winZ < 0) interior.rotation.y = Math.PI; g.add(interior);
+  const trimShape = archShapeAt(holeCx, 0.47, 1.18, 1.43); trimShape.holes.push(archPathAt(holeCx, 0.47, 1.0, 1.25));
+  const winTrim = new THREE.Mesh(new THREE.ShapeGeometry(trimShape, 20), M.gold); winTrim.position.set(-1.95, 1.95, o.winZ * 1.006); if (o.winZ < 0) winTrim.rotation.y = Math.PI; g.add(winTrim);
+  const sill = box(1.26, 0.07, 0.12, o.dark, -1.8, 1.78, o.winZ * 1.01, g); sill.castShadow = false; // sill ledge the rival's shoulders rest behind
+  if (o.label) { const lab = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 0.9), new THREE.MeshBasicMaterial({ map: textTex(144, 196, (c) => { c.clearRect(0, 0, 144, 196); c.fillStyle = '#e8a91c'; c.font = 'bold 150px Georgia,serif'; c.textAlign = 'center'; c.fillText(o.label, 72, 158); }), transparent: true })); lab.position.set(-1.82, 1.36, o.winZ * 1.045); if (o.winZ < 0) lab.rotation.y = Math.PI; g.add(lab); parts.label = lab; } // round-8: gold "1" back UNDER the window like the ref (round-7's left-panel spot fell out of the 3b frame / behind the moulding) — z pushed proud of the panel mouldings so it cannot be occluded
   const cow = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.7, 3, 1), new THREE.MeshStandardMaterial({ map: redTex, roughness: 0.6 })); cow.rotation.x = Math.PI / 2; cow.rotation.y = Math.PI; cow.scale.set(1, 0.75, 1); cow.position.set(3.6, 0.55, 0); cow.castShadow = true; g.add(cow);
   const cylBlock = cyl(0.34, 0.34, 2.0, o.main, 2.9, 0.62, 0, g); cylBlock.rotation.x = Math.PI / 2; parts.bodyMats.push(cylBlock);
   const wPos = [[1.0, 0.8, 0.8], [-1.35, 0.66, 0.66], [2.95, 0.4, 0.4]];
@@ -312,6 +372,11 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   const p1 = pipeRun([[1.32, 2.78, 0.42], [1.58, 2.15, 0.8], [1.58, 1.35, 0.87], [1.66, 0.55, 0.85], [1.8, 0.34, 0.8]], pipeMat, 0.032); g.add(p1);
   const p2 = pipeRun([[1.08, 2.78, 0.42], [0.55, 2.0, 0.84], [-0.35, 1.3, 0.87], [-0.95, 0.55, 0.85], [-0.8, 0.34, 0.8]], pipeMat, 0.028); g.add(p2);
   parts.pipes = [p1, p2]; parts.pipeMat = pipeMat;
+  // ROUND 8 X-ray overlay: BOLD cream pipe tubes (r 0.085/0.075 vs the copper 0.032) on the same
+  // paths — in the ref X-ray the fat glowing pipe IS the hero element; the thin copper swap was unreadable.
+  const px1 = pipeRun([[1.32, 2.78, 0.42], [1.58, 2.15, 0.8], [1.58, 1.35, 0.87], [1.66, 0.55, 0.85], [1.8, 0.34, 0.8]], M.pipeGlow, 0.085); px1.castShadow = false; px1.visible = false; g.add(px1);
+  const px2 = pipeRun([[1.08, 2.78, 0.42], [0.55, 2.0, 0.84], [-0.35, 1.3, 0.87], [-0.95, 0.55, 0.85], [-0.8, 0.34, 0.8]], M.pipeGlow, 0.075); px2.castShadow = false; px2.visible = false; g.add(px2);
+  parts.pipesXray = [px1, px2];
   parts.nodes = []; parts.halos = [];
   const haloTex = blobTex('rgba(255,190,80,0.85)', 'rgba(255,150,30,0)');
   for (const [nx, ny, nz] of [[1.59, 1.5, 0.88], [1.60, 1.05, 0.88], [1.64, 0.62, 0.87], [-0.30, 1.15, 0.88], [-0.80, 0.66, 0.87]]) {
@@ -329,7 +394,7 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   inner.visible = false; g.add(inner); parts.xrayInner = inner;
   contactShadow(g, 7.6, 3.4, 0.2, 0, 0.42); // grounded contact shadow under the loco
   g.traverse(m => { if (m.isMesh && m.material && m.material.isMeshStandardMaterial) parts.xrayMats.push(m); });
-  parts.xrayMats = parts.xrayMats.filter(m => !parts.nodes.includes(m) && !parts.pipes.includes(m));
+  parts.xrayMats = parts.xrayMats.filter(m => !parts.nodes.includes(m) && !parts.pipes.includes(m) && !parts.pipesXray.includes(m)); // round-8: the bold X-ray pipe overlay must NOT be material-swapped away
   return parts;
 }
 // coupling rod MUST stay pinned through the driver + mid wheel crank pins (round-7 contact rule):
@@ -367,17 +432,15 @@ const sandPts = (() => {
 })();
 const domeGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: blobTex('rgba(255,214,130,0.9)', 'rgba(255,170,60,0)'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
 domeGlow.position.set(1.25, 3.42, 0.58); domeGlow.scale.set(1.15, 0.8, 1); scene.add(domeGlow);
+
 const domeLight = new THREE.PointLight(0xffc36a, 0, 6); domeLight.position.set(1.25, 3.6, 0.6); scene.add(domeLight);
 const smokeTexC = blobTex('rgba(255,255,255,0.8)', 'rgba(255,255,255,0)');
 const smokes = [];
 for (let i = 0; i < 10; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, transparent: true, opacity: 0, depthWrite: false })); scene.add(s); smokes.push(s); }
-const motes = (() => { // dust motes drifting in the light (all shots)
-  const n = 70, pos = new Float32Array(n * 3), ph = [];
-  for (let i = 0; i < n; i++) { ph.push(srand()); pos[i * 3] = -4 + srand() * 10; pos[i * 3 + 1] = 0.4 + srand() * 4.4; pos[i * 3 + 2] = -2 + srand() * 4; }
-  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffe9bb, size: 0.045, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false }));
-  pts.userData = { ph, base: pos.slice() }; scene.add(pts); return pts;
-})();
+const domePuff = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, color: 0xf3e2b8, transparent: true, opacity: 0, depthWrite: false })); // round-8: sand-dust puff where the stream lands (the ref shows a pale dust burst at the dome mouth)
+domePuff.position.set(1.25, 3.48, 0.3); scene.add(domePuff);
+// ROUND 8: dust motes DELETED — the additive points hanging in the air were the floating
+// glowing dots that made every frame read as a blurred painting (Abid's verdict).
 
 // ---- SEGMENTED CHARACTERS: head / torso / arms / legs as separate pivoted layers ----
 function partTex(w, h, draw) { return textTex(w, h, (g) => { g.clearRect(0, 0, w, h); draw(g); }); }
@@ -464,12 +527,12 @@ const rivalHeadTex = partTex(320, 320, (g) => {
   g.lineWidth = 13; g.beginPath(); g.moveTo(-84, -2); g.quadraticCurveTo(-52, 12, -22, 4); g.stroke(); // LEFT brow lowered (sly)
   g.lineWidth = 13; g.beginPath(); g.moveTo(24, -22); g.quadraticCurveTo(56, -34, 86, -20); g.stroke(); // RIGHT brow raised high
   g.lineWidth = 9; g.beginPath(); g.moveTo(-76, 26); g.lineTo(-28, 30); g.stroke(); g.beginPath(); g.arc(-52, 38, 7.5, 0, 7); g.fillStyle = '#1c1420'; g.fill(); // left half-lid eye, pupil low-left
-  g.beginPath(); g.arc(52, 22, 21, Math.PI * 1.05, Math.PI * 1.95); g.stroke(); g.beginPath(); g.arc(54, 28, 7.5, 0, 7); g.fill(); // right wide sly eye
-  g.fillStyle = '#1c1420'; // HUGE curled moustache: centre mass + spiral curls both ends
-  g.beginPath(); g.ellipse(0, 66, 62, 24, 0, 0, 7); g.fill();
-  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 78, 58, 42, 17, s * 0.35, 0, 7); g.fill(); g.beginPath(); g.arc(s * 112, 44, 13, 0, 7); g.fill(); g.beginPath(); g.arc(s * 116, 36, 6.5, 0, 7); g.fill(); }
-  g.beginPath(); g.ellipse(0, 96, 40, 21, 0, 0, Math.PI); g.fillStyle = '#8e1f24'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#1c1420'; g.stroke(); // open grin
-  g.fillStyle = '#fff'; g.fillRect(-30, 76, 60, 10); // teeth under moustache
+  g.lineWidth = 9; g.beginPath(); g.moveTo(28, 28); g.lineTo(76, 24); g.stroke(); g.beginPath(); g.arc(52, 36, 7.5, 0, 7); g.fillStyle = '#1c1420'; g.fill(); // round-8: right eye now matches the left — half-lid sly (was a wide-open arc that read mask-like)
+  g.fillStyle = '#1c1420'; // handlebar moustache — round-8: SHRUNK to ref proportion (span ±93 ≈ face width; round-7's ±122 span wider than the face was the "mask")
+  g.beginPath(); g.ellipse(0, 64, 48, 18, 0, 0, 7); g.fill();
+  for (const s of [-1, 1]) { g.beginPath(); g.ellipse(s * 56, 56, 32, 13, s * 0.35, 0, 7); g.fill(); g.beginPath(); g.arc(s * 84, 44, 9, 0, 7); g.fill(); g.beginPath(); g.arc(s * 88, 37, 5, 0, 7); g.fill(); }
+  g.beginPath(); g.ellipse(0, 94, 32, 16, 0, 0, Math.PI); g.fillStyle = '#8e1f24'; g.fill(); g.lineWidth = 7; g.strokeStyle = '#1c1420'; g.stroke(); // open grin (slightly smaller)
+  g.fillStyle = '#fff'; g.fillRect(-24, 74, 48, 9); // teeth under moustache
   g.restore();
 });
 const rivalShoulderTex = partTex(340, 200, (g) => {
@@ -516,7 +579,7 @@ const oScene = new THREE.Scene();
 const oCam = new THREE.OrthographicCamera(-360, 360, 640, -640, 0.1, 10); oCam.position.z = 5;
 function oPlane(w, h, x, y) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })); m.position.set(x, y, 0); oScene.add(m); return m; }
 { // warm golden vignette — light falls off softly from the sun side, like the ref grade
-  const vt = textTex(512, 512, (g) => { const gr = g.createRadialGradient(256, 220, 120, 256, 256, 360); gr.addColorStop(0, 'rgba(255,190,90,0)'); gr.addColorStop(0.75, 'rgba(255,170,70,0.05)'); gr.addColorStop(1, 'rgba(120,50,10,0.20)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); });
+  const vt = textTex(512, 512, (g) => { const gr = g.createRadialGradient(256, 220, 120, 256, 256, 360); gr.addColorStop(0, 'rgba(255,190,90,0)'); gr.addColorStop(0.75, 'rgba(255,170,70,0.03)'); gr.addColorStop(1, 'rgba(120,50,10,0.11)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512); }); // round-8: vignette halved — it was part of the soft glow wash
   const v = oPlane(720, 1280, 0, 0); v.material.map = vt; v.renderOrder = 1;
 }
 const capCv = document.createElement('canvas'); capCv.width = 1024; capCv.height = 150;
@@ -557,11 +620,13 @@ function aimArm(arm, sx, sy, tx, ty, sgn) {
 // ---- animation ----
 const xrayMats = new Map();
 function setXray(k, f) {
-  M.xrayBody.opacity = 0.55 * k; // eased fade-in, no pop (round-7)
+  M.xrayBody.opacity = 0.62 * k; // eased fade-in, no pop (round-7); round-8: slightly denser glass
   for (const m of blue.xrayMats) { if (!xrayMats.has(m)) xrayMats.set(m, m.material); m.material = k > 0.03 ? M.xrayBody : xrayMats.get(m); }
-  blue.wire.visible = k > 0.03; blue.xrayInner.visible = k > 0.03;
-  if (k > 0.03) { blue.wire.material.opacity = 0.2 + 0.07 * Math.sin(f * 0.35); blue.scan.material.opacity = 0.6 * k; blue.scan.position.x = -0.7 + ((f - 207) % 54) / 54 * 3.6; }
+  blue.wire.visible = false; // ROUND 8: the wireframe cylinder is GONE for good — its big triangles were the "wireframe mess" (parent verdict on f0240). The X-ray is now smooth translucent SOLID surfaces only.
+  blue.xrayInner.visible = k > 0.03;
+  if (k > 0.03) { blue.scan.material.opacity = 0.6 * k; blue.scan.position.x = -0.7 + ((f - 207) % 54) / 54 * 3.6; }
   for (const p of blue.pipes) p.material = k > 0.03 ? M.pipeGlow : blue.pipeMat;
+  for (const p of blue.pipesXray) p.visible = k > 0.03; // round-8: bold cream pipe path drawn through the glass loco
   blue.sandDome.material = k > 0.03 ? M.domeXray : M.cream;
 }
 function billboard(m) { m.rotation.y = Math.atan2(camera.position.x - m.position.x, camera.position.z - m.position.z); }
@@ -578,14 +643,11 @@ function update(f) {
   blue.group.position.x = 0; cars.position.x = 0; setXray(0, f);
   ENG.grp.visible = true; ENG.sack.visible = true; RIV.grp.visible = false; tuftsMeshRef.tufts.visible = true;
   badgeTon.visible = badgeZero.visible = badgePaid.visible = false;
-  sandPts.visible = false; domeGlow.material.opacity = 0; domeLight.intensity = 0;
+  sandPts.visible = false; domeGlow.material.opacity = 0; domeLight.intensity = 0; domePuff.material.opacity = 0;
   blue.nodes.forEach(nd => nd.material.emissiveIntensity = 1.1);
   blue.halos.forEach(hs => hs.material.opacity = 0);
   smokes.forEach(s => s.material.opacity = 0);
-  // dust motes drift (deterministic)
-  { const pos = motes.geometry.attributes.position.array, base = motes.userData.base, ph = motes.userData.ph;
-    for (let i = 0; i < ph.length; i++) { pos[i * 3] = base[i * 3] + Math.sin(f * 0.011 + ph[i] * 9) * 0.35; pos[i * 3 + 1] = base[i * 3 + 1] + Math.sin(f * 0.007 + ph[i] * 14) * 0.3; pos[i * 3 + 2] = base[i * 3 + 2]; }
-    motes.geometry.attributes.position.needsUpdate = true; }
+  // (round-8: dust-mote drift block removed with the motes themselves)
   let camPos, camLook;
   if (f < 80) { // 1a SAND POUR — anticipation lean-back → forward bow, GRIP-LOCKED sack, stream measured from the sack mouth (round-7)
     const k = segIO(f, 0, 79); // camera: cubic ease-in-out push-in with a slight arc (parallax across the 3 layers)
@@ -597,21 +659,22 @@ function update(f) {
     const pour = clamp01((f - 13) / 58);
     const pe = ease(pour);
     ENG.grp.position.y = 3.15 - 0.05 * anti * (1 - pour);
+    ENG.grp.position.x = 0.15 + 0.13 * pe; // round-8: his whole body shifts toward the dome as the bow deepens
     ENG.grp.rotation.x = 0;
-    ENG.grp.rotation.z = 0.10 * anti * (1 - pe) - 0.16 * pe + 0.012 * Math.sin(f * 0.09); // lean back, then BOW toward the dome as he pours
+    ENG.grp.rotation.z = 0.10 * anti * (1 - pe) - 0.36 * pe + 0.012 * Math.sin(f * 0.09); // round-8: bow DOUBLED+ (was −0.16 ≈ 9°, did not read) — now ≈ −21° at the group, ~25° with the torso pitch below
     // stance: left foot flat on the dome top, right foot stepped down the dome's edge curve (feet follow the surface)
     ENG.legL.rotation.z = 0.05; ENG.legL.position.y = 0.8;
     ENG.legR.rotation.z = -0.13; ENG.legR.position.y = 0.762;
     // sack pose (grip centre + tilt) — both hands are then IK-solved onto its top corners, so the grip cannot drift or float
-    const gx = lerp(0.30, 0.42, pe), gy = lerp(0.94, 1.00, pe) - 0.04 * anti * (1 - pe);
-    const tilt = lerp(0.05, 0.72, pe) - 0.12 * anti * (1 - pe); // sack tips toward the dome, mouth swinging on a physical arc
+    const gx = lerp(0.30, 0.58, pe), gy = lerp(0.94, 1.10, pe) - 0.04 * anti * (1 - pe); // round-8: sack carried UP and OVER the dome mouth
+    const tilt = lerp(0.05, 0.95, pe) - 0.12 * anti * (1 - pe); // round-8: sack tips to ≈54° (was 0.72 — still read as "holding a sack"); mouth ends above the dome opening
     ENG.sack.visible = true; ENG.sack.position.set(gx, gy, 0.02); ENG.sack.rotation.z = tilt;
     const ct = Math.cos(tilt), st = Math.sin(tilt);
     aimArm(ENG.armR, 0.3, 1.34, gx + 0.26 * ct, gy + 0.26 * st, -1); // right hand -> sack top-right corner
     aimArm(ENG.armL, -0.3, 1.34, gx - 0.26 * ct, gy - 0.26 * st, -1); // left hand -> sack top-left corner
-    ENG.headG.rotation.z = 0.07 * anti - 0.17 * pe;   // neck: head tilts down into the pour
+    ENG.headG.rotation.z = 0.07 * anti - 0.40 * pe;   // round-8: neck pitches hard down into the pour (was −0.17) — he watches the stream land
     ENG.headG.rotation.y = -0.28 * pe;                // neck: head TURNS toward the dome
-    ENG.torso.rotation.z = -0.1 * pe;
+    ENG.torso.rotation.z = -0.24 * pe; // round-8: torso pitch adds to the group bow (total ≈25° forward)
     ENG.scarf.rotation.z = -0.1 - 0.4 * pe + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through
     syncRod(blue);
     // sand stream: starts EXACTLY at the posed sack's mouth (measured, not guessed) and lands in the dome mouth
@@ -626,12 +689,20 @@ function update(f) {
         pos[i * 3 + 1] = lerp(lerp(y0, cy, p), lerp(cy, y1, p), p);
         pos[i * 3 + 2] = lerp(lerp(z0, cz, p), lerp(cz, z1, p), p) + Math.cos(i * 5.1) * 0.028; }
       sandPts.geometry.attributes.position.needsUpdate = true;
-      domeGlow.material.opacity = 0.34 * act * (0.8 + 0.2 * Math.sin(f * 0.6)); domeLight.intensity = 2.2 * act; }
+      domeGlow.material.opacity = 0.16 * act * (0.8 + 0.2 * Math.sin(f * 0.6)); domeLight.intensity = 1.4 * act; // round-8: glow halved (crisper image)
+      const ps = 0.55 + 0.3 * Math.sin(f * 0.45) + 0.12 * Math.sin(f * 1.7); domePuff.scale.set(ps, ps * 0.72, 1); domePuff.material.opacity = 0.4 * act; }
     smokes.forEach((s, i) => { const ph = ((f * 0.55 + i * 13) % 52) / 52; s.position.set(2.95 + ph * 1.2, 3.95 + ph * 2.3, -ph * 0.5); const sc = 0.6 + ph * 1.7; s.scale.set(sc, sc, 1); s.material.opacity = 0.26 * (1 - ph); });
   } else if (f < 132) { // 1b WHEEL + PIPES — bulb nodes pulse in sequence (eased), slow push
     const k = segIO(f, 80, 131); camPos = V3([4.0, 2.3, 5.5], [3.7, 2.1, 5.0], k); camLook = [0.55, 0.6, 0]; // pulled back/up (round-7: cylinder block smaller in frame)
     ENG.grp.visible = false; syncRod(blue);
-    blue.nodes.forEach((nd, i) => { const on = seg01(f, 86 + i * 9, 100 + i * 9); nd.material.emissiveIntensity = 0.45 + on * 1.5; blue.halos[i].material.opacity = on * (0.4 + 0.18 * Math.sin(f * 0.5 + i * 1.3)); const hs = 0.36 + on * 0.22; blue.halos[i].scale.set(hs, hs, 1); });
+    blue.nodes.forEach((nd, i) => { const on = seg01(f, 86 + i * 9, 100 + i * 9); nd.material.emissiveIntensity = 0.45 + on * 1.5; blue.halos[i].material.opacity = on * (0.16 + 0.07 * Math.sin(f * 0.5 + i * 1.3)); const hs = 0.3 + on * 0.14; blue.halos[i].scale.set(hs, hs, 1); }); // round-8: halos shrunk — additive glow washes read as blur
+    // round-8 grip: sand DRIBBLES from both pipe mouths onto the rail head while the bulbs fire
+    const dact = seg01(f, 88, 102) * (1 - seg01(f, 124, 131));
+    sandPts.visible = dact > 0.02;
+    if (sandPts.visible) { const pos = sandPts.geometry.attributes.position.array, ph = sandPts.userData.ph;
+      for (let i = 0; i < ph.length; i++) { const ex = ph[i] < 0.55 ? 1.8 : -0.8, p = (ph[i] * 7.3 + f * 0.055) % 1;
+        pos[i * 3] = ex + Math.sin(i * 9.1) * 0.035; pos[i * 3 + 1] = lerp(0.38, 0.345, p); pos[i * 3 + 2] = 0.76 + Math.cos(i * 6.7) * 0.02; } // lands on the rail head (z 0.72 ± rail width), not beside it
+      sandPts.geometry.attributes.position.needsUpdate = true; }
   } else if (f < 207) { // 2a AERIAL — train rolls off (eased), engineer standing, PAID badge
     const k = segIO(f, 141, 206); camPos = V3([-3.5, 6.0, 9.0], [-10.5, 10.0, 15.0], k); camLook = [-1.5, 0.6, 1.2];
     const roll = easeIO(clamp01((f - 150) / 56)) * 3.2; blue.group.position.x = -roll; cars.position.x = -roll;
@@ -656,7 +727,7 @@ function update(f) {
     red.wheels.forEach(w => w.userData.spin(-(rx + 17) / 0.9));
     camPos = V3([6.5, 3.0, -5.5], [2.5, 2.4, -3.6], segIO(f, 279, 349)); camLook = V3([0, 1.9, 2.5], [-2.6, 2.2, 3.2], segIO(f, 279, 349));
     ENG.grp.visible = false;
-    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.05, 2.02, 2.4); RIV.grp.scale.setScalar(0.82); RIV.grp.rotation.y = Math.PI;
+    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.05, 1.97, 2.477); RIV.grp.scale.setScalar(0.82); RIV.grp.rotation.y = Math.PI; // round-8: z 2.477 puts him BETWEEN the window wall (2.471) and the dark interior (2.483) — inside the opening, not on the cab face
     RIV.headG.rotation.z = -0.04 + 0.03 * Math.sin(f * 0.4); RIV.headG.rotation.y = 0.15 * Math.sin(f * 0.23); // neck turn as he arrives (round-7)
     RIV.armL.grp.rotation.z = -0.4; RIV.armL.foreG.rotation.z = -0.2;
     RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85; // right forearm rests ON the sill (round-7)
@@ -666,16 +737,16 @@ function update(f) {
     camPos = V3([1.9, 2.85, -4.4], [1.0, 2.62, -3.75], segIO(f, 350, 380)); camLook = [-3.3, 2.45, 2.55]; // closer (round-7: rival head ~20% of frame height, was ~12%)
     ENG.grp.visible = false;
     const laugh = 0.55 + 0.45 * Math.sin(f * 0.052); // slow envelope so the laugh breathes
-    RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.04 + 0.018 * Math.abs(Math.sin(f * 0.85)) * laugh, 2.4); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; // shoulders bottom (2.04 + 0.1*1.15 = 2.155) rests ON the sill (2.16)
+    RIV.grp.visible = true; RIV.grp.position.set(-3.45, 1.94 + 0.018 * Math.abs(Math.sin(f * 0.85)) * laugh, 2.477); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; // round-8: shoulders bottom (1.94 + 0.1*1.15 = 2.055) rests ON the new sill (window bottom 2.05); z inside the window hole (see 3a note)
     RIV.headG.rotation.z = -0.06 + 0.055 * Math.sin(f * 0.85) * laugh;
     RIV.headG.rotation.y = 0.1 * Math.sin(f * 0.42) * laugh; // neck turns as he laughs (round-7)
     RIV.headG.position.y = 0.44 + 0.028 * Math.abs(Math.sin(f * 0.85)) * laugh;
-    RIV.armL.grp.rotation.z = -2.15 + 0.16 * Math.sin(f * 0.6) * laugh; // pointing arm wags
-    RIV.armL.foreG.rotation.z = -0.3 + 0.08 * Math.sin(f * 0.6 + 0.7) * laugh; // elbow works with the wag (round-7)
+    RIV.armL.grp.rotation.z = -1.35 + 0.1 * Math.sin(f * 0.6) * laugh; // round-8: pointing arm reaches out at SILL height like the ref (was −2.15: the glove ball floated up beside his head — the "lever sticking out of his head")
+    RIV.armL.foreG.rotation.z = -0.2 + 0.06 * Math.sin(f * 0.6 + 0.7) * laugh; // elbow works with the wag
     RIV.armR.grp.visible = false; // right arm stays inside the cab (round-6b: dangling glove read as a floating ball)
   } else { // beyond implemented shots: hold last composition (shots 4-13 per SPEC)
     red.group.position.x = -1.4; blue.group.position.x = 6.5; camPos = [1.0, 2.62, -3.75]; camLook = [-3.3, 2.45, 2.55];
-    ENG.grp.visible = false; RIV.grp.visible = true; RIV.grp.position.set(-3.45, 2.04, 2.4); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; RIV.armR.grp.visible = false; syncRod(red);
+    ENG.grp.visible = false; RIV.grp.visible = true; RIV.grp.position.set(-3.45, 1.94, 2.477); RIV.grp.scale.setScalar(1.15); RIV.grp.rotation.y = Math.PI; RIV.armR.grp.visible = false; syncRod(red);
   }
   camera.position.copy(typeof camPos[0] === 'number' ? new THREE.Vector3(...camPos) : camPos);
   camera.lookAt(typeof camLook[0] === 'number' ? new THREE.Vector3(...camLook) : camLook);
