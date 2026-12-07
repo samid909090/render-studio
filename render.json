@@ -1,8 +1,1 @@
-{
-  "project": "sand-train-demo5",
-  "fps": 30,
-  "total_frames": 151,
-  "chunks": 1,
-  "frames": [0, 150],
-  "note": "Motion demo: shot 1 (sand pour), frames 0-150 = 0-5.0s at 30fps. No audio in render; final mux uses the reference's own original_audio.m4a."
-}
+{"chunks":1,"fps":30,"frame_times_s":[1.0,3.6,8.0,12.0],"frames":[30,108,240,360],"frames_only":true,"project":"sand-train-proofs","run":"8","title":"Sand Train Proofs Round 8","total_frames":361}
