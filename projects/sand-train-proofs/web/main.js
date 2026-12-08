@@ -558,7 +558,7 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   const wallShape = new THREE.Shape(); wallShape.moveTo(-0.95, -1.075); wallShape.lineTo(0.95, -1.075); wallShape.lineTo(0.95, 1.075); wallShape.lineTo(-0.95, 1.075); wallShape.closePath();
   wallShape.holes.push(archPathAt(holeCx, 0.47, 1.0, 1.25));
   const wall = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 20), o.main); wall.position.set(-1.95, 1.95, o.winZ); if (o.winZ < 0) wall.rotation.y = Math.PI; wall.receiveShadow = true; body.add(wall); parts.win = wall;
-  const interior = archWindow(1.34, 1.6, cabInteriorM); interior.position.set(-1.8, 2.42, o.winZ * 0.99); if (o.winZ < 0) interior.rotation.y = Math.PI; body.add(interior);
+  const interior = archWindow(1.34, 1.6, cabInteriorM); interior.position.set(-1.8, 2.42, o.winZ * (o.intK ?? 0.99)); if (o.winZ < 0) interior.rotation.y = Math.PI; body.add(interior);
   const trimShape = archShapeAt(holeCx, 0.47, 1.18, 1.43); trimShape.holes.push(archPathAt(holeCx, 0.47, 1.0, 1.25));
   const winTrim = new THREE.Mesh(new THREE.ShapeGeometry(trimShape, 20), M.gold); winTrim.position.set(-1.95, 1.95, o.winZ * 1.006); if (o.winZ < 0) winTrim.rotation.y = Math.PI; body.add(winTrim);
   const sill = box(1.26, 0.07, 0.12, o.dark, -1.8, 1.78, o.winZ * 1.01, body); sill.castShadow = false; // sill ledge the rival's shoulders rest behind
@@ -613,7 +613,7 @@ function syncRod(P) { // rod rides on the crank pins of the two coupled wheels o
   P.rod.position.set((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, P.rodZ);
   const dx = pb[0] - pa[0], dy = pb[1] - pa[1]; P.rod.rotation.z = Math.atan2(dy, dx); P.rod.scale.x = Math.hypot(dx, dy) / 2.6; }
 const blue = makeLoco({ main: M.teal, dark: M.tealDark, panel: M.tealDark, wheel: M.teal, spoke: 0x2e7ea6, winZ: 0.99, pipeMat: M.copper });
-const red = makeLoco({ main: M.red, dark: M.black, panel: M.redDark, wheel: M.red, spoke: 0xc03028, label: '1', pipeMat: M.copper, winZ: -0.99 });
+const red = makeLoco({ main: M.red, dark: M.black, panel: M.redDark, wheel: M.red, spoke: 0xc03028, label: '1', pipeMat: M.copper, winZ: -0.99, intK: 0.94 }); // ROUND 16: red's cab backdrop sits a touch deeper (intK 0.94) — the rival's pull-back poses (shot-8 crack) swung his face planes behind the 0.99 backdrop and only his mouth rendered
 red.group.position.set(-17, -0.043, 3.6); red.group.scale.setScalar(1.14); // round-9: the 1.14 scale would lift red's wheel bottoms 0.043 off the rail head (its local datum scales with it) — the group drops by exactly that so red's treads rest on RAIL_TOP too
 { // red tender with coal heap
   const t = new THREE.Group(); t.position.set(-5.6, 0, 0); red.group.add(t);
@@ -1328,7 +1328,7 @@ function makeRival() {
 const RIV = makeRival();
 function seatRival(bobY = 0) { // place RIV in red's cab window from red's ACTUAL transform (slope-safe, shots 6-8/11b/12)
   red.group.updateMatrixWorld(true);
-  const wc = new THREE.Vector3(-1.95, 2.74, -0.985); red.group.localToWorld(wc); // window centre, red-group space
+  const wc = new THREE.Vector3(-1.95, 2.74, -1.045); red.group.localToWorld(wc); // window centre, red-group space (ROUND 16: z pulled 0.06 out of the cab — with the deeper backdrop his whole face stack now keeps clear of it in every pose, crack included)
   const th = red.group.rotation.z, upX = -Math.sin(th), upY = Math.cos(th), d = RIV.headCentre + bobY;
   RIV.grp.position.set(wc.x - upX * d, wc.y - upY * d, wc.z);
   RIV.grp.rotation.set(0, Math.PI, th);
@@ -1436,7 +1436,7 @@ const ENG2 = (() => {
   ownFace(c); c.userData.legBase = [c.hips.children[0].rotation.z, c.hips.children[1].rotation.z];
   dressEngineer(c);
   setExpr(c, 'lid', 'flat', 'line', 0.1);
-  c.group.position.set(-1.98, 1.16, 0.28); c.group.rotation.y = 0.12; blue.body.add(c.group); c.group.visible = false;
+  c.group.position.set(-1.98, 1.16, 0.97); c.group.rotation.y = 0.12; blue.body.add(c.group); c.group.visible = false; // ROUND 16: seated AT the window like the rival (z 0.28 left him 0.70 behind the cab backdrop plane, which rendered him invisible in shots 4d/11/12/13 — the window read as an empty black arch)
   const torso = c.hips.children[2];
   return { grp: c.group, char: c, headG: c.headG, spine: torso };
 })();
@@ -1764,7 +1764,7 @@ function update(f) {
   } else if (f < 350) { // 3a RED ARRIVES — decelerating ease-out, rival in window
     const arr = easeOut(clamp01((f - 282) / 63)), rx = lerp(-17, -1.4, arr); red.group.position.x = rx; blue.group.position.x = 6.5;
     red.wheels.forEach(w => w.userData.spin(-(rx + 17) / 0.9));
-    const [cp, cl] = camEval([[279, [6.5, 3.3, -5.5], [0, 2.2, 2.5]], [349, [2.5, 2.7, -3.6], [-2.6, 2.5, 3.2]]], f);
+    const [cp, cl] = camEval([[279, [9.8, 3.6, -7.0], [1.2, 2.3, 2.0]], [349, [2.5, 2.7, -3.6], [-2.6, 2.5, 3.2]]], f); // ROUND 16: the open key sat inside the blue loco's frame edge (only a teal sliver showed for the first second) — pulled up-front so the blue engine opens IN frame, foreground-left, as BREAKDOWN 3a specifies
     ENG.grp.visible = false;
     RIV.grp.visible = true; RIV.grp.position.set(rx - 2.22, 1.708, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: head centre lands on the window centre; z inside the window hole
     driveHead(RIV.char, -0.24 + 0.10 * arr, 0.04, -0.03 + 0.015 * Math.sin(f * 0.11), 0.008 * Math.sin(f * 0.85)); // BREAKDOWN 3a: head turned toward the blue engineer, settling as the engine stops
@@ -1799,7 +1799,8 @@ function update(f) {
     finishCam(f, cp, cl, 0.6);
   } else if (f < 481) { // 4b THE RIVAL'S TENDER IN X-RAY: only coal and water inside (BREAKDOWN: 14.4-16.0 s)
     red.group.position.set(-6, -0.043, 3.6);
-    const [cp, cl] = camEval([[433, [-10.2, 2.5, -1.0], [-12.3, 1.85, 3.6]], [480, [-9.55, 2.32, -0.45], [-12.3, 1.85, 3.6]]], f); // a push, not round 14's frozen frame
+    cars.position.x = -60; // ROUND 16: blue's freight cars stand at x −7.6..−16.8 on the z=0 line — exactly on this shot's sight line to the tender; they are not in this beat, so they park off-stage (the preamble restores them next shot)
+    const [cp, cl] = camEval([[433, [-12.4, 2.5, -6.4], [-12.38, 1.7, 3.6]], [480, [-12.35, 2.4, -5.7], [-12.38, 1.7, 3.6]]], f); // ROUND 16: the old track ran INTO the tender (camera ~0.2 from its corner, coal heap in the lens — the full-frame orange smear). Now a clean SIDE view of the glass tender, gentle push: coal heap + water tank read inside the shell
     ENG.grp.visible = false;
     setTenderXray(seg01(f, 440, 460) * (1 - seg01(f, 468, 480)));
     finishCam(f, cp, cl, 0.6);
@@ -1812,11 +1813,11 @@ function update(f) {
     ENG.grp.position.set(bx + 0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
     driveHead(ENG.char, 0.05, 0.02, 0.01 * Math.sin(f * 0.1));
     engIdle(f, t);
-    finishCam(f, [bx * 0.55 - 1.5, 3.7, 11.5], [bx * 0.55 + 1.2, 1.8, 1.6], 0.7); // side tracking at the trains' speed
+    finishCam(f, [bx - 0.75, 6.5, -10.5], [bx + 1.95, 1.5, 1.8], 0.7); // wide tracking on the PAIR's midpoint from the −z side (ROUND 16: the old track aimed down red's boiler and filled the frame with it; the +z widenings landed in the lineside canopy, then in the engine barn's roof — the −z side is open grass all the way down the run)
   } else if (f < 604) { // 4d "NEVER ANSWERS" — tracking close on the blue cab (BREAKDOWN: 18.2-19.78 s; round 14 never showed this beat)
-    const k = easeIO(clamp01((f - 547) / 56)), bx = 1 + 5 * k, rx = 5 + 4.5 * k;
+    const k = easeIO(clamp01((f - 547) / 56)), bx = 1 + 5 * k, rx = 10.5 + 5 * k; // ROUND 16: red runs a full engine-length further ahead (he IS first over the pass) — at the old offset his tender sat exactly on this camera's sight line and its coal heap blacked out the blue cab for the whole beat
     blue.group.position.x = bx; red.group.position.set(rx, -0.043, 3.6); cars.position.x = bx;
-    blue.wheels.forEach(w => w.userData.spin(-(bx + 13) / 0.8)); red.wheels.forEach(w => w.userData.spin(-(rx + 9.5) / 0.9));
+    blue.wheels.forEach(w => w.userData.spin(-(bx + 13) / 0.8)); red.wheels.forEach(w => w.userData.spin(-(rx + 4) / 0.9)); // spin phase continuous with 4c's end value
     cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx + 13) / 0.42); }));
     syncRod(blue); syncRod(red);
     ENG.grp.visible = false; ENG2.grp.visible = true;
@@ -1953,7 +1954,7 @@ function update(f) {
       trickleStream.update(f, ems, 0.9); // a trickle falls in front of EVERY wheel
       catCard.visible = true; const dp = blue.group.localToWorld(new THREE.Vector3(1.25, 3.98, 0.15)); catCard.position.copy(dp); catCard.scale.setScalar(0.8); billboard(catCard);
       badgeGripV.visible = f >= 1593; if (badgeGripV.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1593, 1605)); badgeGripV.scale.set(bs, bs, 1); } // BREAKDOWN 11: ✓ is on screen by the "of every wheel," frame (53.5 s; round 14 popped it at f1558)
-      finishCam(f, [bx - 3.6, 3.0, 6.9 - 0.7 * segIO(f, 1480, 1599)], [bx + 0.1, 2.1, 0.3], 0.6); // side tracking at the cab, pushing in
+      finishCam(f, [bx - 4.1, 3.1, 7.3 - 0.7 * segIO(f, 1480, 1599)], [bx - 0.9, 2.3, 0.4], 0.6); // side tracking at the cab, pushing in (ROUND 16: re-aimed AT the cab — the old aim centred the boiler and pushed the cab/engineer to the frame's dark edge during the lever beat)
     } else { // 11b wide: his 40 cars walk straight up the hill while the top engineer slides back down
       hillSet.visible = true;
       const k = easeIO(clamp01((f - 1600) / 110)), bx = lerp(24, 46, k), rx = lerp(44, 33, k);
@@ -1969,7 +1970,7 @@ function update(f) {
       RIV.grp.visible = true; seatRival(0.01 * Math.sin(f * 0.21)); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3); // pleading
       driveHead(RIV.char, 0.10, -0.05, 0.05 * Math.sin(f * 0.21));
       RIV.armL.grp.rotation.z = -0.9; RIV.armL.foreG.rotation.z = -0.3; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.9; RIV.armR.foreG.rotation.z = -0.3;
-      const [cp, cl] = camEval([[1600, [26, 8.2, 16.5], [32, 2.4, 1.8]], [1710, [33, 8.6, 17.5], [38, 2.6, 1.8]]], f); // wide high side TRACKING with the climb (round 14 froze this camera)
+      const [cp, cl] = camEval([[1600, [20, 10.6, 19.0], [28.5, 1.8, 1.2]], [1710, [33, 11.0, 20.0], [38, 2.6, 1.8]]], f); // wide high side TRACKING with the climb (round 14 froze this camera; ROUND 16: raised + pulled out — a valley canopy crossed the old sight line at ~f1620 and ate the frame's right half for a second — and the open key now starts back far enough that the blue engine opens IN frame below instead of passing under the lens)
       finishCam(f, cp, cl, 0.8);
     }
   } else if (f < 1770) { // 12 — TWO-SHOT CABS: "Not begging, throw only some sand!" (seg 14)
@@ -1983,7 +1984,7 @@ function update(f) {
     driveHead(RIV.char, -0.10, -0.04 + 0.055 * (pulse(f, 1729, 5) + pulse(f, 1734, 5) + pulse(f, 1744, 5)), 0.06 * Math.sin(f * 0.21));
     RIV.spine.rotation.x = -0.05; // leaning out toward him as he begs
     RIV.armL.grp.rotation.z = -0.9; RIV.armL.foreG.rotation.z = -0.3; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.9; RIV.armR.foreG.rotation.z = -0.3;
-    const [cp, cl] = camEval([[1711, [0.4, 2.85, -7.4], [0.3, 2.45, 1.9]], [1769, [0.3, 2.8, -6.75], [0.2, 2.5, 1.9]]], f); // slight push-in (round 14 froze this camera too)
+    const [cp, cl] = camEval([[1711, [-7.6, 3.0, 1.8], [0.2, 2.55, 1.8]], [1769, [-6.9, 2.95, 1.8], [0.3, 2.55, 1.8]]], f); // ROUND 16: the two cab windows face OPPOSITE sides (blue +z, red −z — they face each other across the gap), so no side camera can ever frame both men; the old −z track framed only red's boiler. The two-shot now sits IN the gap, ahead of the cabs, looking back between the trains: both windows read obliquely, both men visible, slight push-in
     finishCam(f, cp, cl, 0.6);
   } else { // 13 — "Sorry, the sand is for the cat." (seg 15)
     applySeason('autumn');
@@ -1995,7 +1996,7 @@ function update(f) {
       // BREAKDOWN 13a: a slow head-shake "no" on "Sorry,", then the head turns down toward the dome as he delivers the line
       const shake = -0.16 * Math.sin(seg01(f, 1771, 1805) * Math.PI * 2) * (1 - seg01(f, 1805, 1819));
       driveHead(ENG2.char, shake, 0.03 + 0.14 * seg01(f, 1800, 1819), 0.01);
-      const [cp, cl] = camEval([[1771, [-0.35, 2.75, 4.5], [-1.9, 2.5, 0.5]], [1819, [-0.5, 2.7, 4.05], [-1.9, 2.5, 0.5]]], f);
+      const [cp, cl] = camEval([[1771, [-0.2, 2.8, 5.4], [-1.9, 2.55, 0.5]], [1819, [-0.35, 2.75, 4.9], [-1.9, 2.55, 0.5]]], f); // ROUND 16: eased back a step — with the engineer back in his window (seat fix) the arch no longer needs to overfill the frame to read
       finishCam(f, cp, cl, 0.5);
     } else { // 13b the cat, in the sand dome, mouth open (it opens on "cat." — f1807; this phase opens at f1820, already open)
       ENG.grp.visible = false;
