@@ -1,5 +1,10 @@
 # train-full — package notes
 
+> UPDATE 2026-12-08: Ye upload DEMO-10s ke liye hai (V2-fix2 (hand rig rework + hook fix) page, sirf pehle
+> 300 frames / 10 second) — iske liye manifest `render-trainfull-demo10.json`
+> hai (project=train-full, total_frames=300, chunks=4, fps=30), render.json
+> me usi ke contents set karne hain.
+
 "Why They Put Tires on a Train" — FULL 72.93s film (2188 frames @30fps,
 720×1280), fresh-clone-study line. Built in
 `~/workspace/fresh-clone-study-2026-12-06/build/train-full/` on the V4 train
