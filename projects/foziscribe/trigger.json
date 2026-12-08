@@ -1,0 +1,1 @@
+{"bundle_md5":"a69acac2d42677037c56b50c3ebdc503","composition":"Short-windmill","frames":"0-389","note":"Upload LAST — only after .github/workflows/foziscribe.yml AND projects/foziscribe/bundle.tar.gz are on main and the repo file list has been diffed against the local staging list. Otherwise use workflow_dispatch.","project":"foziscribe"}
