@@ -68,6 +68,23 @@
 // scene/trains/caption system, word-timed from segments.json.
 // Deterministic: window.renderFrame(f) renders frame f (0..1852).
 // Implemented: ALL shots 1-13 (f0-1852, 0-61.7s). Audio: ../audio/original_audio.m4a as-is.
+//
+// ROUND 15 (Abid's order, breakdown-first): build/BREAKDOWN.md — measured from
+// the reference at 0.5 s density — is the law for this build. (1) CAMERA:
+// every shot is a keyframed/following track finished through finishCam()
+// (continuous drift + camGuard, which pushes the camera out of both locos'
+// boiler/cab volumes; round 14 froze 6 cameras and put shot 10's inside the
+// blue boiler). (2) NECK/BODY: driveHead() drives the L1 rig's real neck
+// joint (turn/nod/tilt + face parallax) on voice beats, with spine leans and
+// ride vibration under it. (3) VEGETATION: 460 blade-textured grass tufts per
+// crossed half with per-instance colour + wind sway, detail-2 leaf-cluster
+// canopies (2600-cluster texture), a 150-blob forest wall and 340 canopy
+// blobs on the ridge slopes. (4) Beat corrections from the breakdown: grin
+// cracks at f1205 (was f958), GRIP X pops f1445 (was f1392), GRIP ✓ f1593
+// (was f1558), 1 TON/$0 at f238/f268 (was f222/f244), route graph from f655
+// (was f716), Subscribe pill from f1810, shot 4 restructured to the
+// reference's four beats (cat / tender X-ray / race / "never answers" cab
+// close), and shot 10's sun dimming no longer leaks into shots 11-13.
 import * as THREE from './lib/three.module.js';
 
 const W = 720, H = 1280, FPS = 30, TOTAL = 1853;
@@ -227,6 +244,7 @@ const tuftsMeshRef = {};
 const shadowTex = blobTex();
 let groundMat = null, ballastMat = null;
 let applySeason = () => {}; // assigned inside the world block (round-14 season state)
+let seasonName = 'summer'; // round-15: readable outside the world block (update() restores sun intensity per season every frame)
 function contactShadow(parent, w, d, x, z, op = 0.5) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: op, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.035, z); m.renderOrder = 1; parent.add(m); return m;
@@ -322,12 +340,12 @@ makeTrack(0); makeTrack(3.6);
   }
   // MID layer: tree line — ROUND 8: single cones are GONE. Each tree = a trunk + an irregular
   // displaced-icosahedron canopy (real geometry, sun-shaded), per-instance greens.
-  const leafTexC = textTex(512, 512, (g) => { g.fillStyle = '#466e2a'; g.fillRect(0, 0, 512, 512); paintLeafCanopy(g, 512, 1500); }); // round-10: canopies wear the SAME leaf-cluster skin as the hills (was wood-grain streaks)
+  const leafTexC = textTex(512, 512, (g) => { g.fillStyle = '#466e2a'; g.fillRect(0, 0, 512, 512); paintLeafCanopy(g, 512, 2600); }); // round-15: cluster count up (1500 -> 2600) — denser leaf-cluster skin, finer dapple/crevice read
   leafTexC.wrapS = leafTexC.wrapT = THREE.RepeatWrapping;
-  const canopyGeo = new THREE.IcosahedronGeometry(1.55, 1);
-  { const cp = canopyGeo.attributes.position; for (let i = 0; i < cp.count; i++) { const j = 0.85 + 0.3 * (0.5 + 0.5 * Math.sin(i * 12.9898) * Math.sin(i * 78.233)); cp.setXYZ(i, cp.getX(i) * j, cp.getY(i) * j * 0.92, cp.getZ(i) * j); } canopyGeo.computeVertexNormals(); } // round-10: fuller, rounder crowns (less squashed, gentler jitter)
+  const canopyGeo = new THREE.IcosahedronGeometry(1.55, 2);
+  { const cp = canopyGeo.attributes.position; for (let i = 0; i < cp.count; i++) { const j = 0.80 + 0.24 * (0.5 + 0.5 * Math.sin(i * 12.9898) * Math.sin(i * 78.233)) + 0.16 * (0.5 + 0.5 * Math.sin(i * 39.7) * Math.sin(i * 11.31)) + 0.08 * Math.sin(i * 3.7) * Math.sin(i * 91.7); cp.setXYZ(i, cp.getX(i) * j, cp.getY(i) * j * 0.92, cp.getZ(i) * j); } canopyGeo.computeVertexNormals(); } // round-15: detail-2 crown + multi-frequency jitter — a leafy, broken silhouette instead of a smooth blob
   const leafD = new THREE.MeshStandardMaterial({ map: leafTexC, roughness: 1 }); // per-instance greens via setColorAt
-  const NT = 64, NS = 54; // round-9: more trees standing ON the slopes
+  const NT = 88, NS = 76; // round-15: tree counts up again (was 64/54) — the reference hills are wall-to-wall forest
   const trees = new THREE.InstancedMesh(canopyGeo, leafD, NT + NS);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.15, 2.3, 6), M.woodDark, NT + NS);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
@@ -342,13 +360,34 @@ makeTrack(0); makeTrack(3.6);
   trees.instanceColor.needsUpdate = true;
   trees.castShadow = true; trunks.castShadow = true; scene.add(trees, trunks);
   // FOREGROUND layer: grass tufts + rocks + a lineside post (near-camera parallax)
-  const tuftTex = textTex(128, 128, (g) => { g.clearRect(0, 0, 128, 128); for (let i = 0; i < 26; i++) { g.strokeStyle = ['#5c7034', '#75904a', '#86a04e'][(srand() * 3) | 0]; g.lineWidth = 3.4; g.beginPath(); const x = 14 + srand() * 100; g.moveTo(x, 128); g.quadraticCurveTo(x + (srand() - 0.5) * 22, 74, x + (srand() - 0.5) * 40, 14 + srand() * 44); g.stroke(); } });
-  const tuftM = new THREE.MeshBasicMaterial({ map: tuftTex, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+  const tuftTex = textTex(256, 256, (g) => { g.clearRect(0, 0, 256, 256); // round-15: a real blade fan — 110 tapered blades, dark at the root, sunlit at the tip, leaning both ways
+    for (let i = 0; i < 110; i++) { const x = 18 + srand() * 220, lean = (srand() - 0.5) * 74, h = 120 + srand() * 128, wdt = 2.2 + srand() * 2.6, tone = srand();
+      const gr = g.createLinearGradient(0, 256, 0, 256 - h); gr.addColorStop(0, tone > 0.6 ? '#4c6128' : '#42551f'); gr.addColorStop(0.55, tone > 0.6 ? '#74924a' : '#67813c'); gr.addColorStop(1, tone > 0.6 ? '#b3c26e' : '#9db45e');
+      g.strokeStyle = gr; g.lineWidth = wdt; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, 258); g.quadraticCurveTo(x + lean * 0.3, 256 - h * 0.6, x + lean, 256 - h); g.stroke(); } });
+  const tuftM = new THREE.MeshBasicMaterial({ map: tuftTex, transparent: true, alphaTest: 0.38, side: THREE.DoubleSide, depthWrite: false });
+  tuftM.onBeforeCompile = (sh) => { // round-15: wind sway — tips bend, roots stay; phase comes from each instance's own position; uTime is driven per frame from update() (deterministic in f)
+    sh.uniforms.uTime = { value: 0 }; tuftsMeshRef.shader = sh;
+    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        float tph = instanceMatrix[3][0] * 0.37 + instanceMatrix[3][2] * 0.53;
+      #else
+        float tph = 0.0;
+      #endif
+      float tsw = sin(uTime * 1.7 + tph) * 0.055 + sin(uTime * 3.1 + tph * 1.7) * 0.022;
+      transformed.x += tsw * uv.y * uv.y; transformed.z += tsw * 0.6 * uv.y * uv.y;`);
+  };
+  tuftM.customProgramCacheKey = () => 'tuftSway15';
   const tuftGrp = new THREE.Group(); tuftsMeshRef.tufts = tuftGrp; scene.add(tuftGrp); // round-8: CROSSED plane pairs (X shape from every angle, not one flat card)
-  for (const extra of [0, Math.PI / 2]) { const tufts = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.85, 0.7), tuftM, 130); tuftGrp.add(tufts);
+  const tuftPal = ['#5c7034', '#6d8a42', '#86a04e', '#4f662c', '#93a856', '#75904a'], tuftMeshes = [];
+  for (const extra of [0, Math.PI / 2]) { const tufts = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.85, 0.7), tuftM, 460); tuftGrp.add(tufts); tuftMeshes.push(tufts);
     _seed = 424242; // same placement for both crossed halves
-    for (let i = 0; i < 130; i++) { const side = i % 2 ? 1 : -1; const x = -30 + srand() * 60, z = side < 0 ? -(4.35 + srand() * 2.4) : 7.95 + srand() * 2.4, sc = 0.7 + srand() * 0.9; // round-10: tufts OFF the track bed entirely — the ballast strip spans z −3.95..7.55 and both bands now sit on the grass beyond it (the old far band poked up between the red loco's wheels at t=12.0)
-      pv.set(x, 0.33, z); sv.set(sc, sc, sc); const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3 + extra, 0)); m4.compose(pv, qq, sv); tufts.setMatrixAt(i, m4); } }
+    for (let i = 0; i < 460; i++) { const zone = srand(); let x, z, sc; // round-15: 460 tufts per half (was 130) in three zones — dense lineside bands, the station field, and big foreground tufts for near-camera parallax. All OFF the track bed (ballast spans z -3.95..7.55).
+      if (zone < 0.55) { const side = i % 2 ? 1 : -1; x = -36 + srand() * 72; z = side < 0 ? -(4.35 + srand() * 2.6) : 7.95 + srand() * 2.6; sc = 0.7 + srand() * 0.9; }
+      else if (zone < 0.8) { const side = i % 2 ? 1 : -1; x = -42 + srand() * 84; z = side < 0 ? -(7.2 + srand() * 5.5) : 10.6 + srand() * 6.5; sc = 0.9 + srand() * 1.1; }
+      else { const side = i % 2 ? 1 : -1; x = -40 + srand() * 80; z = side < 0 ? -(12.5 + srand() * 6.5) : 17 + srand() * 8; sc = 1.3 + srand() * 1.1; }
+      pv.set(x, 0.34 * sc, z); sv.set(sc, sc, sc); const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3 + extra, 0)); m4.compose(pv, qq, sv); tufts.setMatrixAt(i, m4);
+      tufts.setColorAt(i, _tc.set(tuftPal[(srand() * tuftPal.length) | 0]).multiplyScalar(0.82 + srand() * 0.36)); }
+    tufts.instanceColor.needsUpdate = true; }
   // ROUND 8 plants: low bushes — clustered displaced blobs in varied greens (geometry, not dots)
   const bushGeo = new THREE.IcosahedronGeometry(0.5, 1);
   { const bp = bushGeo.attributes.position; for (let i = 0; i < bp.count; i++) { const j = 0.8 + 0.32 * (0.5 + 0.5 * Math.sin(i * 39.7) * Math.sin(i * 11.3)); bp.setXYZ(i, bp.getX(i) * j, bp.getY(i) * j * 0.72, bp.getZ(i) * j); } bushGeo.computeVertexNormals(); }
@@ -361,15 +400,35 @@ makeTrack(0); makeTrack(3.6);
     const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3.1, 0)); m4.compose(pv, qq, sv); bushes.setMatrixAt(i, m4);
     bushes.setColorAt(i, _tc.set(treePal[(srand() * treePal.length) | 0])); }
   bushes.instanceColor.needsUpdate = true; bushes.castShadow = true; scene.add(bushes);
+  // ROUND 15 FOREST WALL + HILL FOLIAGE: the reference hills are wall-to-wall
+  // leafy forest and the autumn valley is walled with canopy on both sides of
+  // the tracks. Two instanced canopy meshes: (a) a lineside forest wall at
+  // z +/-(11.5..18.5) — clear of every camera path (aerial cams ride at y>=10,
+  // wall tops stay under ~6.2); (b) canopy blobs scattered ON the ridge slopes
+  // so no slope reads as a bare painted plane over its leaf texture.
+  const wallMesh = new THREE.InstancedMesh(canopyGeo, leafD, 150);
+  for (let i = 0; i < 150; i++) { const side = i % 2 ? 1 : -1, x = -62 + srand() * 124, z = side * (11.5 + srand() * 7), sc = 0.9 + srand() * 0.8;
+    pv.set(x, 1.85 * sc, z); sv.set(sc * (1.0 + srand() * 0.4), sc, sc * (1.0 + srand() * 0.4));
+    const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3.1, 0)); m4.compose(pv, qq, sv); wallMesh.setMatrixAt(i, m4);
+    wallMesh.setColorAt(i, _tc.set(treePal[(srand() * treePal.length) | 0])); }
+  wallMesh.instanceColor.needsUpdate = true; wallMesh.castShadow = true; scene.add(wallMesh);
+  const hillFol = new THREE.InstancedMesh(canopyGeo, leafD, 340);
+  for (let i = 0; i < 340; i++) { const onA = i % 2 === 0, lx = -88 + srand() * 176, lz = 2 + srand() * 30, sc = 0.7 + srand() * 1.2;
+    if (onA) pv.set(-lx, ridgeH(lx, lz, 0) + 0.45 * sc, -30 - lz); else pv.set(lx, ridgeH(lx, lz, 2.7) + 0.45 * sc, 31 + lz);
+    sv.set(sc * (1.0 + srand() * 0.45), sc * 0.9, sc * (1.0 + srand() * 0.45));
+    const qq = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, srand() * 3.1, 0)); m4.compose(pv, qq, sv); hillFol.setMatrixAt(i, m4);
+    hillFol.setColorAt(i, _tc.set(treePal[(srand() * treePal.length) | 0]).multiplyScalar(0.9)); }
+  hillFol.instanceColor.needsUpdate = true; scene.add(hillFol);
   // ROUND 14 SEASONS: shots 5-13 are a grey autumn morning (SPEC shot 5). One state
   // swap — instance colours, material tints, sky/fog/light. Summer = the exact round-13 look.
-  const summerTreeCols = trees.instanceColor.array.slice(), summerBushCols = bushes.instanceColor.array.slice();
-  const autumnTreeCols = new Float32Array(summerTreeCols.length), autumnBushCols = new Float32Array(summerBushCols.length);
+  const summerTreeCols = trees.instanceColor.array.slice(), summerBushCols = bushes.instanceColor.array.slice(), summerWallCols = wallMesh.instanceColor.array.slice(), summerFolCols = hillFol.instanceColor.array.slice();
+  const autumnTreeCols = new Float32Array(summerTreeCols.length), autumnBushCols = new Float32Array(summerBushCols.length), autumnWallCols = new Float32Array(summerWallCols.length), autumnFolCols = new Float32Array(summerFolCols.length);
   { const rngA = mulberry32(20261207), palA = ['#b5561f', '#c96a24', '#a83e1c', '#d18a2d', '#8f5a1e', '#bf6a35', '#96652a', '#7d4a22'], cc = new THREE.Color();
-    for (let i = 0; i < autumnTreeCols.length; i += 3) { cc.set(palA[(rngA() * palA.length) | 0]); autumnTreeCols[i] = cc.r; autumnTreeCols[i + 1] = cc.g; autumnTreeCols[i + 2] = cc.b; }
-    for (let i = 0; i < autumnBushCols.length; i += 3) { cc.set(palA[(rngA() * palA.length) | 0]).multiplyScalar(0.85); autumnBushCols[i] = cc.r; autumnBushCols[i + 1] = cc.g; autumnBushCols[i + 2] = cc.b; } }
+    const fillA = (arr, k) => { for (let i = 0; i < arr.length; i += 3) { cc.set(palA[(rngA() * palA.length) | 0]).multiplyScalar(k); arr[i] = cc.r; arr[i + 1] = cc.g; arr[i + 2] = cc.b; } };
+    fillA(autumnTreeCols, 1); fillA(autumnBushCols, 0.85); fillA(autumnWallCols, 1); fillA(autumnFolCols, 0.92); }
   let seasonCur = 'summer';
   applySeason = (name) => {
+    seasonName = name; // round-15: update() reads this every frame to restore sun intensity
     if (name === seasonCur) return; seasonCur = name;
     const A = name === 'autumn';
     scene.background = A ? skyAutumnTex : skySummerTex;
@@ -382,6 +441,8 @@ makeTrack(0); makeTrack(3.6);
     tuftM.color.set(A ? 0xc09a6a : 0xffffff);
     trees.instanceColor.array.set(A ? autumnTreeCols : summerTreeCols); trees.instanceColor.needsUpdate = true;
     bushes.instanceColor.array.set(A ? autumnBushCols : summerBushCols); bushes.instanceColor.needsUpdate = true;
+    wallMesh.instanceColor.array.set(A ? autumnWallCols : summerWallCols); wallMesh.instanceColor.needsUpdate = true;
+    hillFol.instanceColor.array.set(A ? autumnFolCols : summerFolCols); hillFol.instanceColor.needsUpdate = true;
   };
   // ROUND 8 rocks: displaced detail-1 icosahedra, grey-brown rock texture — lineside, foreground, and on the slopes
   const rockGeo = new THREE.IcosahedronGeometry(1, 1);
@@ -1541,6 +1602,64 @@ function setXray(k, f) {
 }
 function setTenderXray(k) { const T = red.tender; if (!T) return; T.body.material = k > 0.03 ? T.xrayMat : T.bodyMat; T.coalBox.material.opacity = 0.85 * k; T.tank.material.opacity = 0.8 * k; }
 function billboard(m) { m.rotation.y = Math.atan2(camera.position.x - m.position.x, camera.position.z - m.position.z); }
+/* ================= ROUND 15: camera rig + neck/body drivers =================
+   Built to build/BREAKDOWN.md (the reference, measured at 0.5 s density).
+   CAMERA LAW: the camera is never locked and never inside geometry. Every
+   shot's camera is a keyframed track (camEval) or a train-following track,
+   finished through finishCam(), which adds a small continuous drift (a held
+   frame is a dead frame) and then runs camGuard(), which pushes the camera
+   out of both locos' boiler/cab volumes — the round-14 shot-10 camera sat
+   INSIDE the blue boiler; that class of failure is now structurally
+   impossible, not just tuned away.
+   NECK/BODY LAW: heads move on the L1 rig's real neck joint (the group that
+   carries headG): driveHead() sets neck yaw (turn) + pitch (nod) + head roll
+   and slides the face parts with the turn (the kit's own parallax), while the
+   spine/hips carry leans, ride bob and effort. Beats come from BREAKDOWN.md. */
+function pulse(f, c, w) { const d = (f - c) / w; return Math.exp(-d * d); } // a soft beat bump centred at frame c
+const rideVib = (f, amp = 0.008) => amp * (Math.sin(f * 0.85) + 0.6 * Math.sin(f * 1.7 + 1.3)); // engine chuff vibration (~2-4 Hz)
+function driveHead(c, yaw, pitch, roll, bob = 0) {
+  const neck = c.headG.parent, fg = c.headG.children.find(x => x.isGroup);
+  neck.rotation.y = yaw; neck.rotation.x = pitch;
+  c.headG.rotation.set(0, 0, roll);
+  if (fg) { if (fg.userData.baseX == null) fg.userData.baseX = fg.position.x; fg.position.x = fg.userData.baseX + yaw * 0.09; } // face slides with the turn (kit parallax)
+  if (c.userData.headBaseY == null) c.userData.headBaseY = c.headG.position.y;
+  c.headG.position.y = c.userData.headBaseY + bob;
+}
+function camEval(keys, f) { // keys: [[frame, [px,py,pz], [lx,ly,lz]], ...] — smoothstep between keys, clamped outside
+  if (f <= keys[0][0]) return [new THREE.Vector3(...keys[0][1]), new THREE.Vector3(...keys[0][2])];
+  for (let i = 1; i < keys.length; i++) {
+    if (f <= keys[i][0]) { const a = keys[i - 1], b = keys[i], k = ease((f - a[0]) / Math.max(1, b[0] - a[0])); return [V3(a[1], b[1], k), V3(a[2], b[2], k)]; }
+  }
+  const last = keys[keys.length - 1]; return [new THREE.Vector3(...last[1]), new THREE.Vector3(...last[2])];
+}
+const _cgA = new THREE.Vector3(), _cgB = new THREE.Vector3(), _cgC = new THREE.Vector3(), _cgP = new THREE.Vector3();
+function camGuard(p) { // push p out of both locos: boiler = capsule around the boiler axis, cab = sphere
+  for (const L of [blue, red]) {
+    const s = L.group.scale.x;
+    L.group.updateMatrixWorld(true);
+    const a = L.group.localToWorld(_cgA.set(-0.9, 2.30, 0)), b = L.group.localToWorld(_cgB.set(3.6, 2.30, 0));
+    const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+    let u = ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / Math.max(1e-6, abx * abx + aby * aby + abz * abz); u = Math.max(0, Math.min(1, u));
+    _cgP.set(a.x + abx * u, a.y + aby * u, a.z + abz * u);
+    const dx = p.x - _cgP.x, dy = p.y - _cgP.y, dz = p.z - _cgP.z, d = Math.hypot(dx, dy, dz), R = 1.34 * s;
+    if (d < R) { if (d < 1e-4) p.y = _cgP.y + R; else { const k = R / d; p.set(_cgP.x + dx * k, _cgP.y + dy * k, _cgP.z + dz * k); } }
+    const c = L.group.localToWorld(_cgC.set(-1.95, 2.27, 0));
+    const ex = p.x - c.x, ey = p.y - c.y, ez = p.z - c.z, e = Math.hypot(ex, ey, ez), RC = 1.58 * s;
+    if (e < RC && e > 1e-4) { const k = RC / e; p.set(c.x + ex * k, c.y + ey * k, c.z + ez * k); }
+  }
+  if (p.y < 0.5) p.y = 0.5;
+  return p;
+}
+function finishCam(f, pos, look, drift = 1) { // drift: the camera breathes on every shot (amplitude scaled per shot); then the guard; then commit
+  const p = pos.isVector3 ? pos.clone() : new THREE.Vector3(...pos);
+  const l = look.isVector3 ? look.clone() : new THREE.Vector3(...look);
+  if (drift > 0) { const a = 0.03 * drift;
+    p.x += a * Math.sin(f * 0.021 + 1.7); p.y += 0.8 * a * Math.sin(f * 0.017 + 0.4); p.z += a * Math.sin(f * 0.019 + 3.1);
+    l.x += 0.6 * a * Math.sin(f * 0.023); l.y += 0.5 * a * Math.sin(f * 0.026 + 2.0); }
+  camGuard(p);
+  camera.position.copy(p); camera.lookAt(l);
+  sun.target.position.set(p.x * 0.3, 0, p.z * 0.3); // shadow frustum follows the action, sun DIRECTION unchanged
+}
 function engIdle(f, t) { // ROUND 14: the L1 film's alive layer — breath bob on the hips,
   // a whisper of sway, the face state for the beat, and the blink. A held pose is never a photo.
   const br = Math.sin(f * 0.115 + 2.7);
@@ -1553,12 +1672,16 @@ function engIdle(f, t) { // ROUND 14: the L1 film's alive layer — breath bob o
 function update(f) {
   const t = f / FPS;
   setCaption(captionAt(t));
+  if (tuftsMeshRef.shader) tuftsMeshRef.shader.uniforms.uTime.value = t; // round-15: grass wind clock (deterministic in f)
   blue.group.position.x = 0; cars.position.x = 0; setXray(0, f);
   ENG.grp.visible = true; ENG.sack.visible = true; RIV.grp.visible = false; tuftsMeshRef.tufts.visible = true;
   badgeTon.visible = badgeZero.visible = badgePaid.visible = false;
   renderer.toneMappingExposure = 1.18; applySeason('summer'); setTenderXray(0);
-  blue.group.rotation.set(0, 0, 0); blue.group.position.y = 0; red.group.rotation.set(0, 0, 0); red.group.position.y = -0.043;
+  blue.group.rotation.set(0, 0, 0); blue.group.position.y = 0; red.group.rotation.set(0, 0, 0); red.group.position.y = -0.043; red.group.position.x = -17; // round-15: red's home (shots that show him set x explicitly — chunk-seek safe)
   cars.rotation.set(0, 0, 0); cars.position.y = 0; wmPlane.position.x = -185;
+  ENG.grp.rotation.set(0, 0, 0); ENG.grp.scale.setScalar(0.8); ENG.spine.rotation.set(0, 0, 0); ENG.torso.rotation.z = 0; // round-15: full pose reset — every shot poses from zero
+  ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0; armsRest(ENG.char); legsRestC(ENG.char);
+  RIV.spine.rotation.set(0, 0, 0); ENG2.spine.rotation.set(0, 0, 0);
   ENG2.grp.visible = false; catCard.visible = false; catOpen.visible = false;
   hillSet.visible = false; leaves.visible = false; blurDisc.visible = false;
   graphPlane.visible = false; badgeGripX.visible = badgeGripV.visible = false; subPill.visible = false;
@@ -1568,141 +1691,142 @@ function update(f) {
   blue.nodes.forEach(nd => nd.material.emissiveIntensity = 1.1);
   blue.halos.forEach(hs => hs.material.opacity = 0);
   smokes.forEach(s => s.material.opacity = 0);
-  // (round-8: dust-mote drift block removed with the motes themselves)
-  let camPos, camLook;
   if (f < 80) { // 1a SAND POUR — the pour pose HELD from f0 (round-11 retime), GRIP-LOCKED sack, stream measured from the sack mouth
-    const k = segIO(f, 0, 79); // camera: cubic ease-in-out push-in with a slight arc (parallax across the 3 layers)
-    camPos = V3([-4.5, 4.2, 7.2], [-3.5, 3.75, 5.9], k); camPos.y += Math.sin(k * Math.PI) * 0.14; // round-9: camera lifted with the re-seated loco
-    camLook = V3([1.0, 3.72, 0], [1.15, 3.62, 0], k);
+    const [cp, cl] = camEval([[0, [-4.5, 4.2, 7.2], [1.0, 3.72, 0]], [40, [-3.95, 4.12, 6.5], [1.08, 3.68, 0]], [79, [-3.5, 3.75, 5.9], [1.15, 3.62, 0]]], f); // BREAKDOWN 1a: slow push-in with a slight arc, never static
     ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); // feet on the steam-dome top (world 3.47 after the body lift)
     engIdle(f, t); // idle FIRST — the pose below overrides its channels
-    // ROUND 11 RETIME — the extracted reference pour is a HELD POSE (frames30_eng f001–f095):
-    // he OPENS the shot already pouring (sack tipped, stream running from f0), with NO
-    // anticipation crouch and NO lean-in ramp, and the shot cuts away mid-stream. The
-    // anticipation block and the 58-frame `pe` ramp are DELETED. What remains is the
-    // round-10 eye-approved pour pose, held, with only a gentle bob/sway over it.
+    // ROUND 11 RETIME — the extracted reference pour is a HELD POSE: he OPENS the shot
+    // already pouring (sack tipped, stream running from f0), with only a gentle bob/sway.
     const bobA = Math.sin(f * 0.073 + 1.2), bobB = Math.sin(f * 0.11), bobC = Math.sin(f * 0.11 + 0.5);
     ENG.grp.position.y = 3.47 + 0.008 * bobA; // gentle bob (the reference sways a few px, nothing more)
     ENG.grp.position.x = 0.28; // the round-10 end position (body shifted toward the dome), held from f0
     ENG.grp.rotation.x = 0;
     ENG.grp.rotation.z = -0.20 + 0.012 * Math.sin(f * 0.09); // the held group lean toward the dome + idle sway
-    ENG.spine.rotation.x = 0.34 + 0.015 * bobB; // the held spine bend (round-10 value) with a breath of sway
+    ENG.spine.rotation.x = 0.34 + 0.015 * bobB; // the held spine bend with a breath of sway
     ENG.spine.rotation.z = -0.12;
-    // stance: left foot flat on the dome top, right foot stepped down the dome's edge curve (feet follow the surface)
-    ENG.legL.rotation.z = 0.05; ENG.legL.position.y = 0; // L1 rig: thigh pivots ride in the hips group (base y 0)
-    ENG.legR.rotation.z = -0.13; ENG.legR.position.y = -0.024; // the stepped foot: -0.038 grp units of drop, in inner units (÷ S)
-    // sack pose — HELD at the round-10 end pose (grip centre + ≈54° tilt), swaying a touch;
-    // both hands are IK-solved onto its top corners every frame, so the grip cannot drift
-    // LANDMARK CONVERSION (L1 rig): the held grip centre (grp-local 0.58, 1.10) is
-    // torso-inner (0.3625, 0.2925) — hips at grp 0.632, inner scale 1.6; the corner
-    // reach 0.24 grp = 0.15 inner. Both hands IK-solved onto the sack's top corners
-    // every frame (l1SolveArm), so the grip cannot drift.
+    ENG.legL.rotation.z = 0.05; ENG.legL.position.y = 0;
+    ENG.legR.rotation.z = -0.13; ENG.legR.position.y = -0.024; // the stepped foot on the dome's edge curve
     const tilt = 0.95 + 0.03 * bobC;
     ENG.sack.visible = true; ENG.sack.position.set(0.3625, 0.2925, 0.10); ENG.sack.rotation.z = tilt;
     const ct = Math.cos(tilt), st = Math.sin(tilt);
     l1SolveArm(ENG.char.armR, 1, 0.3625 + 0.15 * ct, 0.2925 + 0.15 * st, 1); // right hand -> sack top-right corner
     l1SolveArm(ENG.char.armL, -1, 0.3625 - 0.15 * ct, 0.2925 - 0.15 * st, 1); // left hand -> sack top-left corner
-    ENG.headG.rotation.z = -0.22 + 0.01 * Math.sin(f * 0.13); // held neck roll into the pour (round-10 value) + a whisper of sway
-    ENG.headG.rotation.x = 0.02;                 // round-10: the SPINE does the bending; the head only tucks its chin — face stays readable, eyes down at the dome
-    ENG.headG.rotation.y = -0.20;                // neck: head turned toward the dome, held
+    // BREAKDOWN 1a neck beat: head pitched DOWN at the dome mouth the whole pour (he
+    // watches the stream), chin tucked, one small nod on "into a" (f34).
+    driveHead(ENG.char, -0.20, 0.16 + 0.07 * pulse(f, 36, 7), -0.22 + 0.01 * Math.sin(f * 0.13), 0.006 * bobB);
     ENG.torso.rotation.z = -0.10; // a little extra torso curl on top of the spine bend
-    ENG.scarf.rotation.z = -0.5 + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through (held-pose value)
+    ENG.scarf.rotation.z = -0.5 + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through
     syncRod(blue);
-    // sand stream: starts EXACTLY at the posed sack's mouth (measured, not guessed) and lands in the dome mouth
-    const act = seg01(f, 0, 5); // round-11: the stream runs from f0 and is still running at the cut (no fade-in from nothing, no fade-out)
-    // ROUND 14 STREAM (particle-system skill): 700 grains on gravity-integrated ballistic
-    // arcs — a continuous column from the sack mouth to the dome mouth, widening as it
-    // falls, lit sandy, plus a landing dust burst. (Round 13's stream was 130 sparse
-    // points on a flat bezier: a speck at the sack mouth, nearly invisible.)
+    const act = seg01(f, 0, 5); // round-11: the stream runs from f0 and is still running at the cut
+    // ROUND 14 STREAM (particle-system skill): 700 grains on gravity-integrated ballistic arcs.
     if (act > 0.02) {
       ENG.grp.updateMatrixWorld(true);
       const mth = ENG.sack.localToWorld(new THREE.Vector3(0, -0.63, 0)); // the sack's mouth, in world space (measured, not guessed)
       const tgt = new THREE.Vector3(1.25, 3.62, 0.12); // the dome mouth
       pourStream.update(f, [{ o: mth, t: tgt, T: 0.52 }], act);
       landDust.update(f, tgt, act);
-      domeGlow.material.opacity = 0.16 * act * (0.8 + 0.2 * Math.sin(f * 0.6)); domeLight.intensity = 1.4 * act; // round-8: glow halved (crisper image)
+      domeGlow.material.opacity = 0.16 * act * (0.8 + 0.2 * Math.sin(f * 0.6)); domeLight.intensity = 1.4 * act;
       const ps = 0.55 + 0.3 * Math.sin(f * 0.45) + 0.12 * Math.sin(f * 1.7); domePuff.scale.set(ps, ps * 0.72, 1); domePuff.material.opacity = 0.4 * act; }
     smokes.forEach((s, i) => { const ph = ((f * 0.55 + i * 13) % 52) / 52; s.position.set(2.95 + ph * 1.2, 4.12 + ph * 2.3, -ph * 0.5); const sc = 0.6 + ph * 1.7; s.scale.set(sc, sc, 1); s.material.opacity = 0.26 * (1 - ph); }); // smoke leaves the lifted stack top (world ≈4.05)
-  } else if (f < 132) { // 1b WHEEL + PIPES — bulb nodes pulse in sequence (eased), slow push
-    const k = segIO(f, 80, 131); camPos = V3([4.0, 2.35, 5.5], [3.7, 2.15, 5.0], k); camLook = [0.55, 0.92, 0]; // round-9: aimed at the re-seated driver (centre 1.105) with the tread/rail contact kept low in frame — this is the seating proof shot
+    finishCam(f, cp, cl, 0.7);
+  } else if (f < 132) { // 1b WHEEL + PIPES — bulb nodes pulse in sequence (eased), slow push down the boiler side to the driver
+    const [cp, cl] = camEval([[80, [4.0, 2.35, 5.5], [0.55, 0.92, 0]], [131, [3.7, 2.15, 5.0], [0.55, 0.92, 0]]], f);
     ENG.grp.visible = false; syncRod(blue);
-    blue.nodes.forEach((nd, i) => { const on = seg01(f, 86 + i * 9, 100 + i * 9); nd.material.emissiveIntensity = 0.45 + on * 1.5; blue.halos[i].material.opacity = on * (0.16 + 0.07 * Math.sin(f * 0.5 + i * 1.3)); const hs = 0.3 + on * 0.14; blue.halos[i].scale.set(hs, hs, 1); }); // round-8: halos shrunk — additive glow washes read as blur
-    // round-8 grip: sand DRIBBLES from both pipe mouths onto the rail head while the bulbs fire
+    blue.nodes.forEach((nd, i) => { const on = seg01(f, 86 + i * 9, 100 + i * 9); nd.material.emissiveIntensity = 0.45 + on * 1.5; blue.halos[i].material.opacity = on * (0.16 + 0.07 * Math.sin(f * 0.5 + i * 1.3)); const hs = 0.3 + on * 0.14; blue.halos[i].scale.set(hs, hs, 1); });
     const dact = seg01(f, 88, 102) * (1 - seg01(f, 124, 131));
     if (dact > 0.02) { blue.body.updateMatrixWorld(true);
       const o1 = blue.body.localToWorld(new THREE.Vector3(1.8, 0.02, 0.8)), o2 = blue.body.localToWorld(new THREE.Vector3(-0.8, 0.02, 0.8));
       trickleStream.update(f, [{ o: o1, t: new THREE.Vector3(1.85, RAIL_TOP + 0.01, 0.72), T: 0.30 }, { o: o2, t: new THREE.Vector3(-0.75, RAIL_TOP + 0.01, 0.72), T: 0.30 }], dact); }
+    finishCam(f, cp, cl, 0.5);
   } else if (f < 207) { // 2a AERIAL — train rolls off (eased), engineer standing, PAID badge
-    const k = segIO(f, 141, 206); camPos = V3([-3.5, 6.0, 9.0], [-10.5, 10.0, 15.0], k); camLook = [-1.5, 0.85, 1.2];
+    const [cp, cl] = camEval([[132, [-3.5, 6.0, 9.0], [-1.5, 0.85, 1.2]], [206, [-10.5, 10.0, 15.0], [-1.5, 0.85, 1.2]]], f); // BREAKDOWN 2a: pull-back + rise over the station
     const roll = easeIO(clamp01((f - 150) / 56)) * 3.2; blue.group.position.x = -roll; cars.position.x = -roll;
     blue.wheels.forEach(w => w.userData.spin(-roll / 0.8)); cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-roll / 0.42); })); syncRod(blue);
     ENG.grp.position.set(0.15 - roll, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
-    ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.x = 0; // spine straight again after the pour
-    ENG.armR.grp.rotation.z = 2.45 + 0.06 * Math.sin(f * 0.14); ENG.armR.foreG.rotation.z = -0.25; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.03 * Math.sin(f * 0.1); ENG.headG.rotation.y = 0.05; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0; // round-11: leg pivot follows the shorter legs ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
+    ENG.armR.grp.rotation.z = 2.45 + 0.06 * Math.sin(f * 0.14); ENG.armR.foreG.rotation.z = -0.25; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1;
+    driveHead(ENG.char, 0.30, 0.02, 0.03 * Math.sin(f * 0.1)); // BREAKDOWN 2a: head turned toward the cars he is showing
     ENG.scarf.rotation.z = -0.2 + 0.07 * Math.sin((f - 5) * 0.15);
     engIdle(f, t);
-    badgePaid.visible = f >= 178; if (badgePaid.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 178, 190)); badgePaid.scale.set(bs, bs, 1); } // eased scale-in, no pop (round-7)
+    badgePaid.visible = f >= 178; if (badgePaid.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 178, 190)); badgePaid.scale.set(bs, bs, 1); }
     smokes.forEach((s, i) => { const ph = ((f * 0.9 + i * 14) % 60) / 60; s.position.set(2.95 - roll + ph * 1.4, 4.07 + ph * 2.4, ph * -0.6); const sc = 0.7 + ph * 1.8; s.scale.set(sc, sc, 1); s.material.opacity = 0.5 * (1 - ph); });
+    finishCam(f, cp, cl, 0.8);
   } else if (f < 273) { // 2b X-RAY — shimmer + scan sweep, engineer pointing
-    camPos = [-6.4, 4.75, 8.7]; camLook = [0.6, 3.05, 0];
+    const [cp, cl] = camEval([[207, [-6.4, 4.75, 8.7], [0.6, 3.05, 0]], [272, [-5.65, 4.5, 7.95], [0.7, 2.98, 0]]], f); // BREAKDOWN 2b: gentle push-in (round 14 held this camera perfectly still — the lock Abid rejected)
     setXray(seg01(f, 210, 228), f); tuftsMeshRef.tufts.visible = false;
     ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
-    ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.x = 0;
-    ENG.armR.grp.rotation.z = 2.45 + 0.08 * Math.sin(f * 0.3); ENG.armR.foreG.rotation.z = -0.3; ENG.sack.visible = false; ENG.sack.rotation.z = 0; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1; ENG.headG.rotation.z = 0.04 * Math.sin(f * 0.12); ENG.headG.rotation.y = -0.25; ENG.legL.rotation.z = 0; ENG.legR.rotation.z = 0; ENG.legR.position.y = 0; // round-11: leg pivot follows the shorter legs ENG.grp.rotation.x = 0; ENG.torso.rotation.z = 0;
+    ENG.armR.grp.rotation.z = 2.45 + 0.08 * Math.sin(f * 0.3); ENG.armR.foreG.rotation.z = -0.3; ENG.armL.grp.rotation.z = 0.15; ENG.armL.foreG.rotation.z = -0.1;
+    driveHead(ENG.char, -0.25, 0.05 + 0.08 * pulse(f, 265, 6), 0.04 * Math.sin(f * 0.12)); // head toward the pointing hand; small approving nod on "free." (f265)
     ENG.scarf.rotation.z = -0.15 + 0.05 * Math.sin((f - 4) * 0.14);
     engIdle(f, t); syncRod(blue);
-    badgeTon.visible = f >= 222; if (badgeTon.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 222, 234)); badgeTon.scale.set(bs, bs, 1); } // eased scale-in (round-7)
-    badgeZero.visible = f >= 244; if (badgeZero.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 244, 256)); badgeZero.scale.set(bs, bs, 1); }
-  } else if (f < 350) { // 3a RED ARRIVES — decelerating ease-out (anticipation/settle), rival in window
-    const rx = lerp(-17, -1.4, easeOut(clamp01((f - 282) / 63))); red.group.position.x = rx; blue.group.position.x = 6.5;
+    badgeTon.visible = f >= 238; if (badgeTon.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 238, 250)); badgeTon.scale.set(bs, bs, 1); } // BREAKDOWN: "1 TON" pops on "ton" (7.92 s = f238; round 14 popped it at f222)
+    badgeZero.visible = f >= 268; if (badgeZero.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 268, 280)); badgeZero.scale.set(bs, bs, 1); } // "$0" lands just after "for free." (round 14: f244)
+    finishCam(f, cp, cl, 0.8);
+  } else if (f < 350) { // 3a RED ARRIVES — decelerating ease-out, rival in window
+    const arr = easeOut(clamp01((f - 282) / 63)), rx = lerp(-17, -1.4, arr); red.group.position.x = rx; blue.group.position.x = 6.5;
     red.wheels.forEach(w => w.userData.spin(-(rx + 17) / 0.9));
-    camPos = V3([6.5, 3.3, -5.5], [2.5, 2.7, -3.6], segIO(f, 279, 349)); camLook = V3([0, 2.2, 2.5], [-2.6, 2.5, 3.2], segIO(f, 279, 349)); // round-9: lifted with the re-seated red loco
+    const [cp, cl] = camEval([[279, [6.5, 3.3, -5.5], [0, 2.2, 2.5]], [349, [2.5, 2.7, -3.6], [-2.6, 2.5, 3.2]]], f);
     ENG.grp.visible = false;
-    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.22, 1.708, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: head centre (grp-local 1.373) lands on the window centre (world y 3.08); the plane sits between the wall (2.471) and the interior plate (2.483) // z 2.477 puts him BETWEEN the window wall (2.471) and the dark interior (2.483) — inside the opening; y lifted so his shoulders rest on the re-seated sill (round-11: seat −0.05 with the smaller spec head)
-    RIV.headG.rotation.z = -0.04 + 0.02 * Math.sin(f * 0.15); RIV.headG.rotation.y = 0.10 * Math.sin(f * 0.11); RIV.headG.rotation.x = 0; // round-11: in the reference wide shot he is essentially STILL, grinning in the window — the old 0.4 rad/f sway was a shake; slowed to a drift
+    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.22, 1.708, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: head centre lands on the window centre; z inside the window hole
+    driveHead(RIV.char, -0.24 + 0.10 * arr, 0.04, -0.03 + 0.015 * Math.sin(f * 0.11), 0.008 * Math.sin(f * 0.85)); // BREAKDOWN 3a: head turned toward the blue engineer, settling as the engine stops
+    RIV.spine.rotation.x = -0.10 * (1 - arr) - 0.03; // he leans OUT with the arrival, settles as it stops
     RIV.armL.grp.rotation.z = -0.4; RIV.armL.foreG.rotation.z = -0.2;
-    RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85; // right forearm rests ON the sill (round-7)
+    RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85; // right forearm rests ON the sill
     syncRod(red);
-  } else if (f < 407) { // 3b RIVAL CLOSE-UP — the mocking grin HELD with a gentle ≈1 Hz head bob + slow tilt sway + pointing arm out (round-11 retime from the extracted reference laugh)
-    red.group.position.x = -1.4; blue.group.position.x = 6.5; red.wheels.forEach(w => w.userData.spin(0.2)); syncRod(red); // blue loco stays off-frame (round-6d: any alongside position occludes the rival from a +x camera)
-    camPos = V3([1.9, 3.15, -4.4], [1.0, 2.92, -3.75], segIO(f, 350, 380)); camLook = [-3.55, 2.72, 2.55]; // closer (round-7: rival head ~20% of frame height, was ~12%); round-9: lifted with the re-seated cab
+    finishCam(f, cp, cl, 0.7);
+  } else if (f < 407) { // 3b RIVAL CLOSE-UP — the mocking grin HELD; the laugh lives in the neck (round-11 retime from the extracted reference laugh)
+    red.group.position.x = -1.4; blue.group.position.x = 6.5; red.wheels.forEach(w => w.userData.spin(0.2)); syncRod(red); // blue loco stays off-frame
+    const [cp, cl] = camEval([[350, [1.9, 3.15, -4.4], [-3.55, 2.72, 2.55]], [380, [1.0, 2.92, -3.75], [-3.55, 2.72, 2.55]], [406, [1.0, 2.92, -3.75], [-3.55, 2.72, 2.55]]], f); // slow push-in the whole shot
     ENG.grp.visible = false;
     const laugh = 0.55 + 0.45 * Math.sin(f * 0.052); // slow envelope so the laugh breathes
-    // ROUND 11 RETIME — the extracted reference laugh (frames30_rival f025–f067) is a HELD
-    // mocking grin with a GENTLE ≈1 Hz head bob and a slow tilt sway — not a shake. The old
-    // sin(f·0.85) bob ran at ≈4 Hz. The grin itself never opens/closes (no face swap).
     const lbob = Math.abs(Math.sin(f * 0.19)) * laugh; // ≈0.55 s bounce, enveloped
-    RIV.grp.visible = true; RIV.grp.position.set(-3.62, 1.708 + 0.014 * lbob, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat (see 3a): face ~0.60 of the window width, tall cap clears the arch // round-11: seat 2.32→2.26 for the smaller spec head (face ≈0.60 of the window width, taller cap clears the arch); z inside the window hole (see 3a note)
-    RIV.headG.rotation.z = -0.05 + 0.03 * Math.sin(f * 0.13) * laugh; // slow tilt sway
-    RIV.headG.rotation.y = 0.08 * Math.sin(f * 0.09) * laugh; // a slow drift of a turn, not a wag
-    RIV.headG.rotation.x = 0.05 * lbob; // the head NODS gently with the bob
-    RIV.headG.position.y = RIV.headBaseY + 0.014 * lbob;
-    RIV.armL.grp.rotation.z = -1.15 + 0.06 * Math.sin(f * 0.17) * laugh; // the pointing arm stays out of the window (round-10 build), wag slowed to the laugh's tempo
-    RIV.armL.foreG.rotation.z = -0.2 + 0.04 * Math.sin(f * 0.17 + 0.7) * laugh; // elbow works with the wag
-    RIV.armR.grp.visible = false; // right arm stays inside the cab (round-6b: dangling glove read as a floating ball)
-  } else if (f < 604) { // 4 — CAT / TENDER X-RAY / SUMMER RACE (seg 5)
-    if (f < 471) { // 4a the cat, sitting in the sand dome
-      blue.group.position.set(0, 0, 0);
-      const k = segIO(f, 418, 470); camPos = V3([3.1, 4.4, 4.4], [2.6, 4.05, 3.5], k); camLook = [1.25, 3.68, 0.1];
-      ENG.grp.visible = false;
-      catCard.visible = true; catCard.position.set(1.25, 3.99 + 0.012 * Math.sin(f * 0.1), 0.22); catCard.scale.setScalar(0.8); billboard(catCard);
-      syncRod(blue);
-    } else if (f < 531) { // 4b the rival's tender in X-ray: only coal and water inside
-      red.group.position.set(-6, -0.043, 3.6);
-      camPos = [-10.0, 2.4, -0.8]; camLook = [-12.3, 1.85, 3.6];
-      ENG.grp.visible = false;
-      setTenderXray(seg01(f, 478, 498) * (1 - seg01(f, 516, 530)));
-    } else { // 4c wide summer race: red first over the pass, blue behind — and the sand man never answers
-      const k = easeIO(clamp01((f - 531) / 72)), bx = lerp(-13, 1, k), rx = lerp(-9.5, 5, k);
-      blue.group.position.x = bx; red.group.position.set(rx, -0.043, 3.6); cars.position.x = bx;
-      blue.wheels.forEach(w => w.userData.spin(-(bx + 13) / 0.8)); red.wheels.forEach(w => w.userData.spin(-(rx + 9.5) / 0.9));
-      cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx + 13) / 0.42); }));
-      syncRod(blue); syncRod(red);
-      ENG.grp.position.set(bx + 0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
-      ENG.spine.rotation.set(0, 0, 0); ENG.headG.rotation.set(0, 0.02, 0); armsRest(ENG.char); legsRestC(ENG.char); ENG.legR.position.y = 0;
-      engIdle(f, t);
-      camPos = [bx * 0.55 - 1.5, 3.7, 11.5]; camLook = [bx * 0.55 + 1.2, 1.8, 1.6];
-    }
+    // BREAKDOWN 3b: nod accents on "locomotive" (f366), "or a" (f381), "litter box?" (f399)
+    const accents = 0.055 * (pulse(f, 366, 6) + pulse(f, 381, 6) + pulse(f, 399, 6));
+    RIV.grp.visible = true; RIV.grp.position.set(-3.62, 1.708 + 0.014 * lbob, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: face ≈0.60 of the window width, tall cap clears the arch
+    driveHead(RIV.char, 0.08 * Math.sin(f * 0.09) * laugh, 0.10 * lbob + 0.02 + accents, -0.05 + 0.03 * Math.sin(f * 0.13) * laugh, 0.014 * lbob);
+    RIV.spine.rotation.x = 0.03 * lbob; // the shoulders work under the laughing head
+    RIV.armL.grp.rotation.z = -1.15 + 0.06 * Math.sin(f * 0.17) * laugh; // the pointing arm stays out of the window, wagging at the laugh's tempo
+    RIV.armL.foreG.rotation.z = -0.2 + 0.04 * Math.sin(f * 0.17 + 0.7) * laugh;
+    RIV.armR.grp.visible = false; // right arm stays inside the cab
+    finishCam(f, cp, cl, 0.6);
+  } else if (f < 433) { // 4a THE CAT IN THE DOME (BREAKDOWN shot 4, first beat: 13.6-14.4 s)
+    blue.group.position.set(0, 0, 0);
+    const [cp, cl] = camEval([[407, [3.3, 4.5, 4.6], [1.25, 3.68, 0.1]], [432, [2.85, 4.15, 3.85], [1.25, 3.68, 0.1]]], f);
+    ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
+    driveHead(ENG.char, -0.30, 0.18, 0.02); // he glances at the cat sitting in his sand dome
+    engIdle(f, t);
+    catCard.visible = true; catCard.position.set(1.25, 3.99 + 0.012 * Math.sin(f * 0.1), 0.22); catCard.scale.setScalar(0.8); billboard(catCard);
+    syncRod(blue);
+    finishCam(f, cp, cl, 0.6);
+  } else if (f < 481) { // 4b THE RIVAL'S TENDER IN X-RAY: only coal and water inside (BREAKDOWN: 14.4-16.0 s)
+    red.group.position.set(-6, -0.043, 3.6);
+    const [cp, cl] = camEval([[433, [-10.2, 2.5, -1.0], [-12.3, 1.85, 3.6]], [480, [-9.55, 2.32, -0.45], [-12.3, 1.85, 3.6]]], f); // a push, not round 14's frozen frame
+    ENG.grp.visible = false;
+    setTenderXray(seg01(f, 440, 460) * (1 - seg01(f, 468, 480)));
+    finishCam(f, cp, cl, 0.6);
+  } else if (f < 547) { // 4c WIDE SUMMER RACE: red first over the pass, blue behind (BREAKDOWN: 16.0-18.2 s)
+    const k = easeIO(clamp01((f - 481) / 65)), bx = lerp(-13, 1, k), rx = lerp(-9.5, 5, k);
+    blue.group.position.x = bx; red.group.position.set(rx, -0.043, 3.6); cars.position.x = bx;
+    blue.wheels.forEach(w => w.userData.spin(-(bx + 13) / 0.8)); red.wheels.forEach(w => w.userData.spin(-(rx + 9.5) / 0.9));
+    cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx + 13) / 0.42); }));
+    syncRod(blue); syncRod(red);
+    ENG.grp.position.set(bx + 0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
+    driveHead(ENG.char, 0.05, 0.02, 0.01 * Math.sin(f * 0.1));
+    engIdle(f, t);
+    finishCam(f, [bx * 0.55 - 1.5, 3.7, 11.5], [bx * 0.55 + 1.2, 1.8, 1.6], 0.7); // side tracking at the trains' speed
+  } else if (f < 604) { // 4d "NEVER ANSWERS" — tracking close on the blue cab (BREAKDOWN: 18.2-19.78 s; round 14 never showed this beat)
+    const k = easeIO(clamp01((f - 547) / 56)), bx = 1 + 5 * k, rx = 5 + 4.5 * k;
+    blue.group.position.x = bx; red.group.position.set(rx, -0.043, 3.6); cars.position.x = bx;
+    blue.wheels.forEach(w => w.userData.spin(-(bx + 13) / 0.8)); red.wheels.forEach(w => w.userData.spin(-(rx + 9.5) / 0.9));
+    cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx + 13) / 0.42); }));
+    syncRod(blue); syncRod(red);
+    ENG.grp.visible = false; ENG2.grp.visible = true;
+    setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1); blinkTick(ENG2.char, f);
+    driveHead(ENG2.char, 0, 0.03, 0, 0.004 * Math.sin(f * 0.85)); // the stillness IS the joke: head HELD, only the ride moves him
+    ENG2.spine.rotation.x = rideVib(f, 0.006);
+    blue.group.updateMatrixWorld(true);
+    const dp = blue.group.localToWorld(new THREE.Vector3(-1.52, 2.58, 1.03)); // the cat in the cab window beside him (the reference's two-window cab, approximated on our one-window cab)
+    catCard.visible = true; catCard.position.copy(dp); catCard.scale.setScalar(0.42); billboard(catCard);
+    finishCam(f, [bx - 4.35, 3.05, 5.4], [bx - 1.75, 2.55, 0.55], 0.6); // side tracking at cab height, at his speed
   } else if (f < 733) { // 5 — GREY AUTUMN AERIAL: both trains away on the same run (seg 6)
     applySeason('autumn');
     const k = clamp01((f - 604) / 128), bx = lerp(6, -26, k), rx = lerp(10, -22, k);
@@ -1711,13 +1835,14 @@ function update(f) {
     cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx - 6) / 0.42); }));
     syncRod(blue); syncRod(red);
     ENG.grp.position.set(bx + 0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); ENG.sack.visible = false;
-    ENG.spine.rotation.set(0, 0, 0); armsRest(ENG.char); legsRestC(ENG.char); ENG.legR.position.y = 0;
+    driveHead(ENG.char, 0.1, 0.02, 0.01 * Math.sin(f * 0.1));
     engIdle(f, t);
     smokes.forEach((s, i) => { const ph = ((f * 0.8 + i * 13) % 56) / 56, onRed = i >= 5;
       s.position.set((onRed ? rx + 3.3 : bx + 2.95) + ph * 1.6, 4.1 + ph * 2.6, (onRed ? 3.6 : 0) - ph * 0.7);
       const sc = 0.8 + ph * 2.0; s.scale.set(sc, sc, 1); s.material.opacity = 0.42 * (1 - ph); });
-    if (f >= 716) { graphPlane.visible = true; graphPlane.material.map = graphTexs[1]; wmPlane.position.x = 200; }
-    camPos = [16 - 3 * k, 11, 13.5]; camLook = [-8, 0.6, 1.8];
+    if (f >= 655) { graphPlane.visible = true; graphPlane.material.map = graphTexs[1]; wmPlane.position.x = 200; } // BREAKDOWN: the route graph lands on "40 cars" (22.68 s = f680, building from f655; round 14 waited until f716)
+    const [cp, cl] = camEval([[604, [17.5, 11.6, 14.4], [-6, 0.6, 1.8]], [732, [12.0, 10.4, 12.8], [-11, 0.6, 1.8]]], f); // high aerial behind them, pushing forward as they run away
+    finishCam(f, cp, cl, 0.8);
   } else if (f < 853) { // 6 — HILL 1, still dry: the big engine storms up (seg 7)
     applySeason('autumn'); hillSet.visible = true;
     graphPlane.visible = true; graphPlane.material.map = graphTexs[1]; wmPlane.position.x = 200;
@@ -1729,36 +1854,50 @@ function update(f) {
     cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx - 8) / 0.42); }));
     syncRod(red); syncRod(blue);
     ENG.grp.visible = false;
-    RIV.grp.visible = true; seatRival(); setExprGuard(RIV.char, 'lid', 'angry', 'smile', 0.15);
+    RIV.grp.visible = true; seatRival(rideVib(f, 0.010)); setExprGuard(RIV.char, 'lid', 'angry', 'smile', 0.15);
+    driveHead(RIV.char, -0.15, 0.04 + 0.02 * Math.sin(f * 0.42 + 0.5), -0.02, 0.012 * Math.sin(f * 0.42)); // BREAKDOWN 6: grin held, head bobbing at the chuff rhythm, body leaning into the grade
+    RIV.spine.rotation.x = 0.06;
     RIV.armL.grp.rotation.z = -0.5; RIV.armL.foreG.rotation.z = -0.2; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85;
-    camPos = [rx - 5.2, slopeY(rx) + 3.3, -3.6]; camLook = [rx - 2.6, slopeY(rx) + 2.6, 3.3];
-  } else if (f < 1066) { // 7 — HILL 2: drizzle, spinning wheels, spark fans — and the grin cracks (seg 8)
+    if (f < 826) finishCam(f, [rx - 5.2, slopeY(rx) + 3.3, -3.6], [rx - 2.6, slopeY(rx) + 2.6, 3.3], 0.7); // (i) low side tracking at his speed
+    else finishCam(f, [rx - 7.5, slopeY(rx) + 4.6, 11.0], [rx - 1.5, slopeY(rx) + 2.3, 2.6], 0.7); // (ii) BREAKDOWN 6: rear 3/4 — he storms away, the litter box far behind
+  } else if (f < 1066) { // 7 — HILL 2: drizzle, spinning wheels, spark fans — and the grin is HELD (seg 8)
     applySeason('autumn');
     graphPlane.visible = true; graphPlane.material.map = graphTexs[2]; wmPlane.position.x = 200;
     const creep = seg01(f, 853, 950) * 0.8, rx = -1.4 + creep;
     red.group.position.set(rx, -0.043, 3.6);
+    blue.group.position.x = -60; // BREAKDOWN 7: only the red engine is in this shot (round 14 left blue parked at the origin, in the camera's line)
     red.wheels.forEach(w => w.userData.spin(f * 0.55)); syncRod(red);
     rainSys.update(f, rx, 2.0, 0.5);
     sparkSys.update(f, new THREE.Vector3(rx + 1.14, RAIL_TOP + 0.02, 2.72), 0.85);
     ENG.grp.visible = false;
-    RIV.grp.visible = true; seatRival();
-    if (f < 958) { setExprGuard(RIV.char, 'lid', 'angry', 'smile', 0.15); RIV.headG.rotation.z = -0.03 + 0.02 * Math.sin(f * 0.13); }
-    else { setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3); RIV.headG.rotation.z = 0.04 * Math.sin(f * 0.3); } // the grin cracks into surprise (ref f0320)
+    RIV.grp.visible = true; seatRival(rideVib(f, 0.012));
+    setExprGuard(RIV.char, 'lid', 'angry', 'smile', 0.15); // BREAKDOWN 7: the grin does NOT crack here — it cracks at "stand still" in shot 8 (round 14 cracked it at f958, a shot early)
+    driveHead(RIV.char, -0.12, 0.03 - 0.10 * seg01(f, 972, 990) + 0.010 * Math.sin(f * 2.3), -0.02, 0.008 * Math.sin(f * 0.9)); // chin lifts smugly on "but he just grins" (32.4 s = f972); the rest is wheel-spin tremor
+    RIV.spine.rotation.x = 0.04 + 0.006 * Math.sin(f * 2.3);
     RIV.armL.grp.rotation.z = -0.5; RIV.armL.foreG.rotation.z = -0.2; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85;
-    camPos = [1.7, 1.1, -3.6]; camLook = [-0.7, 1.15, 2.9];
+    if (f < 906) finishCam(f, [rx - 8.5, 4.6, 10.8], [rx - 1, 2.4, 3.2], 0.7); // (i) rear tracking
+    else { const push = segIO(f, 906, 1055) * 0.7; // (ii) BREAKDOWN 7: low side TRACKING with the creep + push-in (round 14 parked this camera for 7.1 s — the lock)
+      finishCam(f, [rx + 3.6 - push, 1.25 + 0.012 * Math.sin(f * 2.3), -3.3], [rx - 0.9, 1.35, 2.95], 0.35); }
   } else if (f < 1242) { // 8 — HILL 3: wet leaves cover the track; wheels spin faster, the train stands still (seg 9)
     applySeason('autumn');
     graphPlane.visible = true; graphPlane.material.map = graphTexs[3]; wmPlane.position.x = 200;
     leaves.visible = true;
     red.group.position.set(-1.4, -0.043, 3.6);
+    blue.group.position.x = -22; // far behind on its own track — visible small in the low approach phase, out of the tight phases
     red.wheels.forEach(w => w.userData.spin(f * 0.95)); syncRod(red);
     rainSys.update(f, -1.4, 2.0, 0.8);
     sparkSys.update(f, new THREE.Vector3(-0.26, RAIL_TOP + 0.02, 2.72), 0.5);
     ENG.grp.visible = false;
-    RIV.grp.visible = true; seatRival(); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.35);
-    RIV.headG.rotation.z = 0.05 * Math.sin(f * 0.5); RIV.headG.rotation.x = 0.06; // the shocked shake
+    RIV.grp.visible = true; seatRival();
+    if (f < 1205) { setExprGuard(RIV.char, 'lid', 'angry', 'smile', 0.15); // the grin survives the leaves...
+      driveHead(RIV.char, -0.12, 0.03, -0.02, 0.008 * Math.sin(f * 0.9)); }
+    else { setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.35); // ...and CRACKS on "stand still." (40.3 s = f1209; set at f1205 so the close-up opens on it)
+      driveHead(RIV.char, 0.05, -0.12, 0.05 * Math.sin(f * 0.5), -0.01); // head pulls BACK, small fast fear-tremble
+      RIV.spine.rotation.x = -0.06; } // body presses back in the cab
     RIV.armL.grp.rotation.z = -0.5; RIV.armL.foreG.rotation.z = -0.2; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85;
-    const k = segIO(f, 1066, 1241); camPos = V3([1.9, 1.2, -3.9], [1.2, 1.1, -3.3], k); camLook = [-0.8, 1.2, 2.9];
+    if (f < 1181) { const [cp, cl] = camEval([[1066, [5.6, 0.85, -1.8], [-1.2, 1.6, 3.4]], [1180, [4.2, 0.95, -1.2], [-1.2, 1.6, 3.4]]], f); finishCam(f, cp, cl, 0.5); } // (i) very low at track level, pushing in over the leaf carpet
+    else if (f < 1205) { const [cp, cl] = camEval([[1181, [1.6, 1.05, -3.2], [-0.8, 1.15, 2.9]], [1204, [1.1, 1.1, -2.9], [-0.8, 1.15, 2.9]]], f); finishCam(f, cp, cl, 0.4); } // (ii) low side tracking on the spinning drivers
+    else { const [cp, cl] = camEval([[1205, [0.6, 3.0, -3.4], [-3.6, 2.9, 2.5]], [1241, [0.2, 2.9, -3.0], [-3.6, 2.9, 2.5]]], f); finishCam(f, cp, cl, 0.5); } // (iii) cab close for the crack
   } else if (f < 1347) { // 9 — KITCHEN CUTAWAY: running in socks (segs 10-11)
     ENG.grp.visible = false;
     const tt = f / FPS;
@@ -1769,22 +1908,26 @@ function update(f) {
     l1SolveArm(KID.char.armR, 1, 0.34 * Math.sin(ph), 0.60 + 0.30 * Math.cos(ph), 1);
     l1SolveArm(KID.char.armL, -1, 0.34 * Math.sin(ph + Math.PI), 0.60 + 0.30 * Math.cos(ph + Math.PI), 1);
     KID.char.hips.children[2].rotation.z = 0.06 * Math.sin(tt * 1.9 + 0.6);
-    KID.headG.rotation.z = 0.08 * Math.sin(tt * 3.8);
+    // BREAKDOWN 9: head wobbles with the slide; he looks DOWN at his feet on "but you're" (f1325) and back up on "not." (f1334)
+    driveHead(KID.char, 0.10 * Math.sin(tt * 1.9), 0.02 + 0.22 * seg01(f, 1325, 1332) * (1 - seg01(f, 1335, 1343)), 0.08 * Math.sin(tt * 3.8), 0.01 * Math.abs(Math.sin(f * 0.55)));
     if (f < 1294) setExprGuard(KID.char, 'wide', 'up', 'gasp', 0.3); else setExprGuard(KID.char, 'lid', 'flat', 'line', 0.1);
     blinkTick(KID.char, f);
     smokes.forEach((s, i) => { if (i > 1) return; const p2 = ((f * 0.7 + i * 21) % 44) / 44;
       s.position.set(58.1 + p2 * 0.2, 1.35 + p2 * 0.85, -42.85); const sc = 0.25 + p2 * 0.6; s.scale.set(sc, sc, 1); s.material.opacity = 0.35 * (1 - p2); });
-    camPos = [60.4, 1.75, -35.3]; camLook = [60, 1.05, -40];
+    const [cp, cl] = camEval([[1242, [60.4, 1.75, -35.3], [60, 1.05, -40]], [1346, [60.3, 1.7, -35.95], [60, 1.05, -40]]], f); // the film's one near-hold — and even it pushes in (BREAKDOWN 9)
+    finishCam(f, cp, cl, 0.3);
   } else if (f < 1480) { // 10 — GRIP ✗: a steel wheel on a wet steel rail, all that power, nothing to push against (seg 12)
-    applySeason('autumn'); renderer.toneMappingExposure = 0.82; sun.intensity = 1.1; // the dark grade
+    applySeason('autumn'); renderer.toneMappingExposure = 0.82; // the dark grade (sun dimming is applied in the end-of-update restore, so it can never leak into shots 11-13 as it did in round 14)
+    blue.group.position.x = -60; // BREAKDOWN 10: only red's wheel is in this shot — round 14 left blue at the origin and put the camera INSIDE its boiler
     red.group.position.set(-1.4, -0.043, 3.6);
     red.wheels.forEach(w => w.userData.spin(f * 1.15)); syncRod(red);
     rainSys.update(f, -0.3, 2.6, 0.65);
     blurDisc.visible = true; blurDisc.position.set(-0.26, 1.216, 2.70); blurDisc.rotation.z = -f * 1.15;
     sparkSys.update(f, new THREE.Vector3(0.05, RAIL_TOP + 0.02, 2.70), 1.0);
     ENG.grp.visible = false;
-    badgeGripX.visible = f >= 1392; if (badgeGripX.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1392, 1404)); badgeGripX.scale.set(bs, bs, 1); }
-    camPos = [-0.05, 1.3, 0.7]; camLook = [-0.26, 1.18, 2.78];
+    badgeGripX.visible = f >= 1445; if (badgeGripX.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1445, 1457)); badgeGripX.scale.set(bs, bs, 1); } // BREAKDOWN 10: ✗ pops on "nothing" (48.16 s = f1445; round 14: f1392)
+    const [cp, cl] = camEval([[1347, [-0.7, 1.35, 0.15], [-0.26, 1.18, 2.78]], [1479, [-0.45, 1.12, 0.5], [-0.26, 1.18, 2.78]]], f); // extreme wheel close-up: very slow push + slight downward tilt, clear of both locos
+    finishCam(f, cp, cl, 0.25);
   } else if (f < 1711) { // 11 — THE SAND ANSWERS: lever, a trickle before every wheel, GRIP ✓, the pass (seg 13)
     applySeason('autumn');
     if (f < 1600) { // 11a cab close-tracking: the lever pull and the sanding
@@ -1796,18 +1939,21 @@ function update(f) {
       for (const p of blue.pipes) p.material = M.pipeGlow; for (const p of blue.pipesXray) p.visible = true;
       blue.nodes.forEach(nd => nd.material.emissiveIntensity = 1.8);
       ENG.grp.visible = false; ENG2.grp.visible = true;
-      const pull = seg01(f, 1500, 1532) - 0.45 * seg01(f, 1562, 1592);
+      const pull = seg01(f, 1520, 1545) - 0.45 * seg01(f, 1562, 1592); // BREAKDOWN 11: the pull lands ON "pulls a lever" (50.66-51.16 s)
       leverStick.rotation.z = -0.55 * pull;
       l1SolveArm(ENG2.char.armR, 1, 0.339 + 0.10 * pull, 0.428 - 0.07 * pull, 1); // the hand rides the lever knob
       l1SolveArm(ENG2.char.armL, -1, -0.30, 0.10, 1);
-      ENG2.spine.rotation.x = -0.10 * pull; ENG2.headG.rotation.z = 0.03 * Math.sin(f * 0.1);
+      // BREAKDOWN 11 neck/body: he leans INTO the pull (spine pitch + roll) and looks
+      // DOWN at the lever while it travels, then lifts his head to look forward.
+      ENG2.spine.rotation.x = -0.10 * pull + rideVib(f, 0.005); ENG2.spine.rotation.z = -0.06 * pull;
+      driveHead(ENG2.char, -0.05, 0.03 + 0.24 * pull, 0.02 * Math.sin(f * 0.1));
       setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1); blinkTick(ENG2.char, f);
       blue.group.updateMatrixWorld(true);
       const ems = [1.0, -1.35, 2.95].map(wx => ({ o: blue.group.localToWorld(new THREE.Vector3(wx, 1.15, 0.85)), t: blue.group.localToWorld(new THREE.Vector3(wx + 0.35, RAIL_TOP + 0.005, 0.72)), T: 0.34 }));
       trickleStream.update(f, ems, 0.9); // a trickle falls in front of EVERY wheel
       catCard.visible = true; const dp = blue.group.localToWorld(new THREE.Vector3(1.25, 3.98, 0.15)); catCard.position.copy(dp); catCard.scale.setScalar(0.8); billboard(catCard);
-      badgeGripV.visible = f >= 1558; if (badgeGripV.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1558, 1570)); badgeGripV.scale.set(bs, bs, 1); }
-      camPos = [bx - 3.6, 3.0, 6.9]; camLook = [bx + 0.1, 2.1, 0.3];
+      badgeGripV.visible = f >= 1593; if (badgeGripV.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1593, 1605)); badgeGripV.scale.set(bs, bs, 1); } // BREAKDOWN 11: ✓ is on screen by the "of every wheel," frame (53.5 s; round 14 popped it at f1558)
+      finishCam(f, [bx - 3.6, 3.0, 6.9 - 0.7 * segIO(f, 1480, 1599)], [bx + 0.1, 2.1, 0.3], 0.6); // side tracking at the cab, pushing in
     } else { // 11b wide: his 40 cars walk straight up the hill while the top engineer slides back down
       hillSet.visible = true;
       const k = easeIO(clamp01((f - 1600) / 110)), bx = lerp(24, 46, k), rx = lerp(44, 33, k);
@@ -1817,41 +1963,52 @@ function update(f) {
       blue.wheels.forEach(w => w.userData.spin(-(bx - 24) / 0.8)); red.wheels.forEach(w => w.userData.spin(f * 0.8));
       cars.children.forEach(c => c.children.forEach(ch => { if (ch.userData.spin) ch.userData.spin(-(bx - 24) / 0.42); }));
       syncRod(blue); syncRod(red);
-      ENG.grp.visible = false; ENG2.grp.visible = true; setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1);
+      ENG.grp.visible = false; ENG2.grp.visible = true; setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1); blinkTick(ENG2.char, f);
+      driveHead(ENG2.char, 0.05, 0.02, 0, rideVib(f, 0.004));
       catCard.visible = true; blue.group.updateMatrixWorld(true); const dp = blue.group.localToWorld(new THREE.Vector3(1.25, 3.98, 0.15)); catCard.position.copy(dp); catCard.scale.setScalar(0.8); billboard(catCard);
-      RIV.grp.visible = true; seatRival(); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3); // pleading
-      RIV.headG.rotation.z = 0.05 * Math.sin(f * 0.21);
+      RIV.grp.visible = true; seatRival(0.01 * Math.sin(f * 0.21)); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3); // pleading
+      driveHead(RIV.char, 0.10, -0.05, 0.05 * Math.sin(f * 0.21));
       RIV.armL.grp.rotation.z = -0.9; RIV.armL.foreG.rotation.z = -0.3; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.9; RIV.armR.foreG.rotation.z = -0.3;
-      camPos = [29, 7.6, 15.5]; camLook = [34, 2.2, 1.8];
+      const [cp, cl] = camEval([[1600, [26, 8.2, 16.5], [32, 2.4, 1.8]], [1710, [33, 8.6, 17.5], [38, 2.6, 1.8]]], f); // wide high side TRACKING with the climb (round 14 froze this camera)
+      finishCam(f, cp, cl, 0.8);
     }
   } else if (f < 1770) { // 12 — TWO-SHOT CABS: "Not begging, throw only some sand!" (seg 14)
     applySeason('autumn');
     blue.group.position.set(4.4, 0, 0); red.group.position.set(0.2, -0.043, 3.6);
     rainSys.update(f, 1.2, 1.8, 0.8);
     ENG.grp.visible = false; ENG2.grp.visible = true; setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1); blinkTick(ENG2.char, f);
-    RIV.grp.visible = true; seatRival(); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3);
-    RIV.headG.rotation.z = 0.04 * Math.sin(f * 0.17); RIV.headG.rotation.x = 0.05;
+    driveHead(ENG2.char, -0.28, 0.02, 0); // BREAKDOWN 12: his head is TURNED to the rival, held deadpan
+    RIV.grp.visible = true; seatRival(0.008 * Math.sin(f * 0.19)); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3);
+    // BREAKDOWN 12: pleading head — side-to-side tilts plus a nod on each word ("throw" f1729, "only" f1734, "sand!" f1744)
+    driveHead(RIV.char, -0.10, -0.04 + 0.055 * (pulse(f, 1729, 5) + pulse(f, 1734, 5) + pulse(f, 1744, 5)), 0.06 * Math.sin(f * 0.21));
+    RIV.spine.rotation.x = -0.05; // leaning out toward him as he begs
     RIV.armL.grp.rotation.z = -0.9; RIV.armL.foreG.rotation.z = -0.3; RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.9; RIV.armR.foreG.rotation.z = -0.3;
-    camPos = [0.4, 2.85, -7.4]; camLook = [0.3, 2.45, 1.9];
+    const [cp, cl] = camEval([[1711, [0.4, 2.85, -7.4], [0.3, 2.45, 1.9]], [1769, [0.3, 2.8, -6.75], [0.2, 2.5, 1.9]]], f); // slight push-in (round 14 froze this camera too)
+    finishCam(f, cp, cl, 0.6);
   } else { // 13 — "Sorry, the sand is for the cat." (seg 15)
-    applySeason('autumn'); subPill.visible = true;
+    applySeason('autumn');
     blue.group.position.set(0, 0, 0);
     rainSys.update(f, 0.5, 0.8, 0.55);
+    subPill.visible = f >= 1810; // BREAKDOWN 13: the Subscribe pill lands at ≈60.4 s, with the cat (round 14 showed it for the whole shot)
     if (f < 1820) { // 13a close on the blue driver
       ENG.grp.visible = false; ENG2.grp.visible = true; setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.12); blinkTick(ENG2.char, f);
-      ENG2.headG.rotation.y = 0.13 * Math.sin(f * 0.07); ENG2.headG.rotation.z = 0.02; // a slow, sorry shake of the head
-      camPos = [-0.35, 2.75, 4.5]; camLook = [-1.9, 2.5, 0.5];
-    } else { // 13b the cat, in the sand dome, mouth open
+      // BREAKDOWN 13a: a slow head-shake "no" on "Sorry,", then the head turns down toward the dome as he delivers the line
+      const shake = -0.16 * Math.sin(seg01(f, 1771, 1805) * Math.PI * 2) * (1 - seg01(f, 1805, 1819));
+      driveHead(ENG2.char, shake, 0.03 + 0.14 * seg01(f, 1800, 1819), 0.01);
+      const [cp, cl] = camEval([[1771, [-0.35, 2.75, 4.5], [-1.9, 2.5, 0.5]], [1819, [-0.5, 2.7, 4.05], [-1.9, 2.5, 0.5]]], f);
+      finishCam(f, cp, cl, 0.5);
+    } else { // 13b the cat, in the sand dome, mouth open (it opens on "cat." — f1807; this phase opens at f1820, already open)
       ENG.grp.visible = false;
       catOpen.visible = true; catOpen.position.set(1.25, 4.02 + 0.012 * Math.sin(f * 0.1), 0.22); catOpen.scale.setScalar(1.05); billboard(catOpen);
-      camPos = [1.4, 3.85, 3.2]; camLook = [1.25, 3.85, 0];
+      const [cp, cl] = camEval([[1820, [1.4, 3.85, 3.2], [1.25, 3.85, 0]], [1852, [1.35, 3.8, 2.75], [1.25, 3.85, 0]]], f); // slight push on the cat to the end card
+      finishCam(f, cp, cl, 0.5);
     }
   }
   if (RIV.grp.visible) blinkTick(RIV.char, f); // the rival's grin is HELD (round-11 spec) but he blinks on the film's clock
-  camera.position.copy(typeof camPos[0] === 'number' ? new THREE.Vector3(...camPos) : camPos);
-  camera.lookAt(typeof camLook[0] === 'number' ? new THREE.Vector3(...camLook) : camLook);
+  // round-15: sun intensity is RESTORED every frame from the season state — round 14's
+  // shot-10 dimming (sun.intensity = 1.1) leaked into shots 11-13 and never recovered.
+  sun.intensity = (seasonName === 'autumn' ? 2.1 : 3.1) * ((f >= 1347 && f < 1480) ? 0.52 : 1);
   if (ENG.grp.visible) billboard(ENG.grp);
-  sun.target.position.set(camera.position.x * 0.3, 0, camera.position.z * 0.3); // shadow frustum follows the action, sun DIRECTION unchanged
 }
 window.renderFrame = f => { update(Math.max(0, Math.min(TOTAL - 1, f | 0))); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); renderer.render(oScene, oCam); };
 window.renderFrame(0);
