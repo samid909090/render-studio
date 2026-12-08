@@ -1,0 +1,70 @@
+name: Foziscribe Demo Render
+
+# Foziscribe-Clips 13 s demo — pack example Short-windmill, frames 0-389
+# (13.0 s @ 30 fps, 1080x1920), its own voice from public/windmill/voice.mp3.
+# Follows the Rick-Clips GitHub proof pattern (rick-clips.yml, 2026-12-07):
+# on the GitHub runner, Remotion's headless Chrome renders with
+# --gl=swangle (proven there; locally on the VM the same scene stalls).
+# Transport: ONE bundle file projects/foziscribe/bundle.tar.gz whose top
+# level is `engine/` (the pack's .engine folder, excluding node_modules,
+# whisper, out). Bundle md5 a69acac2d42677037c56b50c3ebdc503 — the job
+# verifies the extracted tree has package.json + src/shorts/windmill
+# before rendering. The scene is NOT built on the runner beyond npm ci.
+# Finish: the pack's own master.mjs (-14 LUFS), ffprobe verify, then the
+# MP4 is released. Release tag: render-foziscribe-demo-<run_number>.
+# Triggered by pushing projects/foziscribe/trigger.json (upload it LAST,
+# after this workflow and the bundle are on main) or manual dispatch.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'projects/foziscribe/trigger.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Extract engine bundle + verify structure
+        run: |
+          mkdir -p work
+          tar -xzf projects/foziscribe/bundle.tar.gz -C work
+          test -f work/engine/package.json
+          test -f work/engine/package-lock.json
+          test -f work/engine/src/shorts/windmill/Short.tsx
+          test -f work/engine/public/windmill/voice.mp3
+          test -f work/engine/scripts/master.mjs
+          ls work/engine
+      - name: Install engine packages
+        working-directory: work/engine
+        run: npm ci --no-audit --no-fund
+      - name: Ensure Remotion headless Chrome
+        working-directory: work/engine
+        run: npx remotion browser ensure
+      - name: Render 13 s demo (frames 0-389, swangle)
+        working-directory: work/engine
+        run: |
+          mkdir -p out
+          npx remotion render Short-windmill out/windmill-demo-13s.mp4 --frames=0-389 --gl=swangle --crf 23
+      - name: Master to -14 LUFS (pack's own master.mjs)
+        working-directory: work/engine
+        run: node scripts/master.mjs out/windmill-demo-13s.mp4
+      - name: Verify + Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg || true
+          fi
+          ffprobe -v error -show_entries format=duration -show_entries stream=width,height,r_frame_rate,codec_type -of default=noprint_wrappers=1 work/engine/out/windmill-demo-13s.mp4
+          TAG="render-foziscribe-demo-${{ github.run_number }}"
+          gh release create "$TAG" work/engine/out/windmill-demo-13s.mp4 --title "Foziscribe Windmill Demo 13s (run ${{ github.run_number }})" --notes "Short-windmill frames 0-389, 1080x1920 30fps, mastered -14 LUFS via pack master.mjs."
