@@ -103,7 +103,8 @@ function skyTexture(stops) { const cv = document.createElement('canvas'); cv.wid
 const skySummerTex = skyTexture([[0, '#7fb2e8'], [0.45, '#a8c8ec'], [0.75, '#dcebf7'], [1, '#f2e3c2']]); // warm summer sky (shots 1-4)
 const skyAutumnTex = skyTexture([[0, '#77828c'], [0.45, '#9aa1a4'], [0.75, '#c2beb2'], [1, '#d8cfba']]); // grey autumn sky (shots 5-13)
 scene.background = skySummerTex;
-scene.fog = new THREE.Fog(0xd8e4ee, 115, 250); // round-8: MUCH weaker — distance haze only at the far ridge; the old 48/170 fog was half the "painting" wash
+scene.fog = new THREE.Fog(0xd4e2dc, 68, 215); // round-8: MUCH weaker — distance haze only at the far ridge; the old 48/170 fog was half the "painting" wash
+// ROUND 17 QUALITY (Abid's pick: "light rays, haze"): the haze comes back as a DEPTH tool, not a wash — near subjects (inside ~15 units) stay crisp, the mid ridge takes a blue-green veil and the far ridge layers behind it. Autumn tightens it further and the mist sprites (below) do the low layer.
 const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 240);
 scene.add(camera);
 
@@ -142,13 +143,16 @@ let _seed = 1234567; const srand = () => (_seed = (_seed * 16807) % 2147483647) 
 function mulberry32(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; } // seeded PRNG (particle-system skill)
 function cnv(w, h) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; return [cv, cv.getContext('2d')]; }
 function toTex(cv, rep = 1) { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-function noiseTex(base, fleck, n = 2400, size = 512, rep = 1) {
+function noiseTex(base, fleck, n = 2400, size = 1024, rep = 1) { // ROUND 17 QUALITY: 1024 canvas (was 512) — hero surfaces carry real grain at phone size
   const [cv, g] = cnv(size, size); g.fillStyle = base; g.fillRect(0, 0, size, size);
   for (let i = 0; i < n; i++) { g.fillStyle = fleck[(srand() * fleck.length) | 0]; g.globalAlpha = 0.1 + srand() * 0.22; const r = 1 + srand() * 3; g.beginPath(); g.arc(srand() * size, srand() * size, r, 0, 7); g.fill(); }
   return toTex(cv, rep);
 }
 // brushed painted metal: vertical brush streaks + panel seams + rivet rows
-function metalTex(base, dark, light, seams = [0.06, 0.38, 0.7, 0.97]) {
+// ROUND 17 QUALITY: 1024 canvas, denser brushing, plus WEAR — fine scratches,
+// edge-polish flecks and grime settling low on the panels (a working engine is
+// not showroom paint; the reference's gloss carries exactly this kind of life).
+function metalTex16(base, dark, light, seams = [0.06, 0.38, 0.7, 0.97]) {
   const S = 512, [cv, g] = cnv(S, S);
   const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, light); gr.addColorStop(0.35, base); gr.addColorStop(1, dark);
   g.fillStyle = gr; g.fillRect(0, 0, S, S);
@@ -158,8 +162,24 @@ function metalTex(base, dark, light, seams = [0.06, 0.38, 0.7, 0.97]) {
     for (let y = 14; y < S; y += 30) { g.beginPath(); g.arc(x + 9, y, 3.2, 0, 7); g.fillStyle = 'rgba(12,18,26,0.65)'; g.fill(); g.beginPath(); g.arc(x + 8, y - 1, 1.3, 0, 7); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fill(); } }
   return toTex(cv, 1);
 }
+function metalTex(...a) { const S0 = _seed; metalTex16(...a); const S1 = _seed; _seed = S0; const o = metalTex17(...a); _seed = S1; return o; } // ROUND 17: srand-shield — the r16 painter runs on a throwaway canvas so the shared srand stream (which also lays out the whole procedural world) advances EXACTLY as round 16; the upgraded painter then draws from the same state and the stream is restored to the r16 value
+function metalTex17(base, dark, light, seams = [0.06, 0.38, 0.7, 0.97]) {
+  const S = 1024, [cv, g] = cnv(S, S);
+  const gr = g.createLinearGradient(0, 0, 0, S); gr.addColorStop(0, light); gr.addColorStop(0.35, base); gr.addColorStop(1, dark);
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2600; i++) { g.globalAlpha = 0.05 + srand() * 0.07; g.fillStyle = srand() > 0.5 ? light : dark; const x = srand() * S; g.fillRect(x, srand() * S * 0.4, 1 + srand() * 1.5, 30 + srand() * 130); }
+  g.globalAlpha = 1;
+  for (const sx of seams) { const x = sx * S; g.fillStyle = 'rgba(10,16,24,0.5)'; g.fillRect(x - 3, 0, 6, S); g.fillStyle = 'rgba(255,255,255,0.20)'; g.fillRect(x + 3, 0, 3, S);
+    for (let y = 26; y < S; y += 56) { g.beginPath(); g.arc(x + 17, y, 6, 0, 7); g.fillStyle = 'rgba(12,18,26,0.65)'; g.fill(); g.beginPath(); g.arc(x + 15, y - 2, 2.4, 0, 7); g.fillStyle = 'rgba(255,255,255,0.5)'; g.fill(); } }
+  for (let i = 0; i < 300; i++) { g.globalAlpha = 0.05 + srand() * 0.10; g.strokeStyle = srand() > 0.6 ? light : dark; g.lineWidth = 0.8 + srand() * 1.4; // scratches
+    const x = srand() * S, y = srand() * S, l = 8 + srand() * 48; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (srand() - 0.5) * 7, y + l); g.stroke(); }
+  for (let i = 0; i < 110; i++) { g.globalAlpha = 0.05 + srand() * 0.08; g.fillStyle = '#1c1408'; const x = srand() * S; g.beginPath(); g.ellipse(x, S * (0.80 + srand() * 0.20), 10 + srand() * 34, 4 + srand() * 8, 0, 0, 7); g.fill(); } // grime low on the panels
+  for (let i = 0; i < 70; i++) { g.globalAlpha = 0.06 + srand() * 0.09; g.fillStyle = '#8a5a28'; const x = srand() * S, y = S * (0.55 + srand() * 0.45); g.beginPath(); g.ellipse(x, y, 3 + srand() * 9, 2 + srand() * 5, srand() * 3, 0, 7); g.fill(); } // warm rust-kiss flecks near the frame line
+  g.globalAlpha = 1;
+  return toTex(cv, 1);
+}
 // real plank wood: long grain streaks + plank separators + knots
-function woodTex(base = '#8f6a3e', dark = '#654628', light = '#ad8550', planks = 5) { // round-10: default palette warmed a touch (the ref's wood sits in warm sun)
+function woodTex16(base = '#8f6a3e', dark = '#654628', light = '#ad8550', planks = 5) { // round-10: default palette warmed a touch (the ref's wood sits in warm sun)
   const S = 512, [cv, g] = cnv(S, S); g.fillStyle = base; g.fillRect(0, 0, S, S);
   const ph = S / planks;
   for (let p = 0; p < planks; p++) { const y0 = p * ph;
@@ -169,8 +189,19 @@ function woodTex(base = '#8f6a3e', dark = '#654628', light = '#ad8550', planks =
   }
   g.globalAlpha = 1; return toTex(cv, 1);
 }
+function woodTex(...a) { const S0 = _seed; woodTex16(...a); const S1 = _seed; _seed = S0; const o = woodTex17(...a); _seed = S1; return o; } // ROUND 17: srand-shield — the r16 painter runs on a throwaway canvas so the shared srand stream (which also lays out the whole procedural world) advances EXACTLY as round 16; the upgraded painter then draws from the same state and the stream is restored to the r16 value
+function woodTex17(base = '#8f6a3e', dark = '#654628', light = '#ad8550', planks = 5) { // round-10: default palette warmed a touch (the ref's wood sits in warm sun)
+  const S = 1024, [cv, g] = cnv(S, S); g.fillStyle = base; g.fillRect(0, 0, S, S); // ROUND 17 QUALITY: 1024 + denser grain
+  const ph = S / planks;
+  for (let p = 0; p < planks; p++) { const y0 = p * ph;
+    for (let i = 0; i < 210; i++) { g.globalAlpha = 0.06 + srand() * 0.12; g.strokeStyle = srand() > 0.45 ? dark : light; g.lineWidth = 0.8 + srand() * 1.8; g.beginPath(); const yy = y0 + srand() * ph; g.moveTo(0, yy); g.bezierCurveTo(S * 0.3, yy + (srand() - 0.5) * 5, S * 0.7, yy + (srand() - 0.5) * 5, S, yy); g.stroke(); }
+    if (srand() > 0.35) { const kx = srand() * S, ky = y0 + ph * (0.3 + srand() * 0.4); for (let r = 7; r > 1; r -= 2) { g.globalAlpha = 0.25; g.strokeStyle = dark; g.lineWidth = 1.4; g.beginPath(); g.ellipse(kx, ky, r * 1.5, r, 0, 0, 7); g.stroke(); } }
+    g.globalAlpha = 1; g.fillStyle = 'rgba(20,12,6,0.85)'; g.fillRect(0, y0 + ph - 2, S, 3); g.fillStyle = 'rgba(255,240,210,0.16)'; g.fillRect(0, y0, S, 2);
+  }
+  g.globalAlpha = 1; return toTex(cv, 1);
+}
 // dark gravel ballast: hundreds of angular stones with lit/shadow faces
-function gravelTex(rep = 14) {
+function gravelTex16(rep = 14) {
   const S = 512, [cv, g] = cnv(S, S); g.fillStyle = '#211e1a'; g.fillRect(0, 0, S, S);
   const cols = ['#3b372f', '#4a453c', '#57524a', '#2e2a24', '#655e52', '#443f36'];
   for (let i = 0; i < 1500; i++) { const x = srand() * S, y = srand() * S, r = 2.5 + srand() * 4.5, a = srand() * 3; // finer stones (round-7: no streaky slabs)
@@ -179,11 +210,28 @@ function gravelTex(rep = 14) {
     g.fillStyle = 'rgba(255,246,225,0.20)'; g.beginPath(); g.moveTo(-r * 0.3, -r * 0.7); g.lineTo(r * 0.8, -r * 0.4); g.lineTo(r * 0.2, 0); g.closePath(); g.fill(); g.restore(); }
   return toTex(cv, rep);
 }
+function gravelTex(...a) { const S0 = _seed; gravelTex16(...a); const S1 = _seed; _seed = S0; const o = gravelTex17(...a); _seed = S1; return o; } // ROUND 17: srand-shield — the r16 painter runs on a throwaway canvas so the shared srand stream (which also lays out the whole procedural world) advances EXACTLY as round 16; the upgraded painter then draws from the same state and the stream is restored to the r16 value
+function gravelTex17(rep = 14) {
+  const S = 1024, [cv, g] = cnv(S, S); g.fillStyle = '#211e1a'; g.fillRect(0, 0, S, S); // ROUND 17 QUALITY: 1024 + more stones
+  const cols = ['#3b372f', '#4a453c', '#57524a', '#2e2a24', '#655e52', '#443f36'];
+  for (let i = 0; i < 2400; i++) { const x = srand() * S, y = srand() * S, r = 3.5 + srand() * 6, a = srand() * 3; // finer stones (round-7: no streaky slabs)
+    g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = cols[(srand() * cols.length) | 0];
+    g.beginPath(); g.moveTo(-r, r * 0.6); g.lineTo(-r * 0.3, -r * 0.7); g.lineTo(r * 0.8, -r * 0.4); g.lineTo(r, r * 0.5); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,246,225,0.20)'; g.beginPath(); g.moveTo(-r * 0.3, -r * 0.7); g.lineTo(r * 0.8, -r * 0.4); g.lineTo(r * 0.2, 0); g.closePath(); g.fill(); g.restore(); }
+  return toTex(cv, rep);
+}
 // dirt + grass mottled ground
-function groundTex() {
+function groundTex16() {
   const S = 512, [cv, g] = cnv(S, S); g.fillStyle = '#66713d'; g.fillRect(0, 0, S, S);
   for (let i = 0; i < 260; i++) { const x = srand() * S, y = srand() * S, r = 14 + srand() * 46; g.globalAlpha = 0.10 + srand() * 0.16; g.fillStyle = ['#79854a', '#59662f', '#7d6b42', '#8a7a4c', '#4f5e2c'][(srand() * 5) | 0]; g.beginPath(); g.ellipse(x, y, r, r * 0.62, srand() * 3, 0, 7); g.fill(); }
   for (let i = 0; i < 2400; i++) { g.globalAlpha = 0.12 + srand() * 0.2; g.strokeStyle = ['#86a04e', '#5c7034', '#a8b06a'][(srand() * 3) | 0]; g.lineWidth = 1.1; const x = srand() * S, y = srand() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (srand() - 0.5) * 3, y - 3 - srand() * 4); g.stroke(); }
+  g.globalAlpha = 1; return toTex(cv, 9);
+}
+function groundTex(...a) { const S0 = _seed; groundTex16(...a); const S1 = _seed; _seed = S0; const o = groundTex17(...a); _seed = S1; return o; } // ROUND 17: srand-shield — the r16 painter runs on a throwaway canvas so the shared srand stream (which also lays out the whole procedural world) advances EXACTLY as round 16; the upgraded painter then draws from the same state and the stream is restored to the r16 value
+function groundTex17() {
+  const S = 1024, [cv, g] = cnv(S, S); g.fillStyle = '#66713d'; g.fillRect(0, 0, S, S); // ROUND 17 QUALITY: 1024 + denser mottle/blades
+  for (let i = 0; i < 380; i++) { const x = srand() * S, y = srand() * S, r = 20 + srand() * 70; g.globalAlpha = 0.10 + srand() * 0.16; g.fillStyle = ['#79854a', '#59662f', '#7d6b42', '#8a7a4c', '#4f5e2c'][(srand() * 5) | 0]; g.beginPath(); g.ellipse(x, y, r, r * 0.62, srand() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 3600; i++) { g.globalAlpha = 0.12 + srand() * 0.2; g.strokeStyle = ['#86a04e', '#5c7034', '#a8b06a'][(srand() * 3) | 0]; g.lineWidth = 1.4; const x = srand() * S, y = srand() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (srand() - 0.5) * 4, y - 4 - srand() * 6); g.stroke(); }
   g.globalAlpha = 1; return toTex(cv, 9);
 }
 // ROUND 8: foliageTex() DELETED — the speckled canvas texture on flat planes WAS the
@@ -216,9 +264,9 @@ const M = {
   tealDark: new THREE.MeshStandardMaterial({ map: navyTex, roughness: 0.28, metalness: 0.65, envMapIntensity: 1.15 }),
   gold: new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.24, metalness: 0.95 }),
   brass: new THREE.MeshStandardMaterial({ color: 0xc9973f, roughness: 0.3, metalness: 0.9 }),
-  cream: new THREE.MeshStandardMaterial({ color: 0xf2e3bb, roughness: 0.5, metalness: 0.12 }),
-  sandTop: new THREE.MeshStandardMaterial({ color: 0xe8cf8f, roughness: 0.95 }),
-  black: new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.35, metalness: 0.6, envMapIntensity: 1.1 }), // round-10 gloss
+  cream: new THREE.MeshStandardMaterial({ map: (() => { const S0 = _seed; const t = noiseTex('#f2e3bb', ['#e6d3a3', '#f7ecd0', '#dcc793', '#efe0b4'], 2200); _seed = S0; return t; })() /* srand-shielded (r16's was a flat fill) */, roughness: 0.5, metalness: 0.12 }), // ROUND 17 QUALITY: the sand dome was a flat fill — now painted-metal grain
+  sandTop: new THREE.MeshStandardMaterial({ map: (() => { const S0 = _seed; const t = noiseTex('#e8cf8f', ['#d9ba6f', '#f2ddaa', '#e0c078'], 2600); _seed = S0; return t; })() /* srand-shielded (r16's was a flat fill) */, roughness: 0.95 }), // ROUND 17: real sand grain on the dome top
+  black: new THREE.MeshStandardMaterial({ map: (() => { const S0 = _seed; const t = metalTex('#26262c', '#101014', '#3d3d46', [0.12, 0.55, 0.9]); _seed = S0; return t; })() /* srand-shielded: r16's black was a flat fill with NO painter call — the brushed metal must leave the stream untouched */, roughness: 0.35, metalness: 0.6, envMapIntensity: 1.1 }), // round-10 gloss; ROUND 17: brushed dark metal instead of a flat fill (stack, roofs, handles)
   steel: new THREE.MeshStandardMaterial({ color: 0xb9c1c9, roughness: 0.28, metalness: 0.92 }),
   steelDark: new THREE.MeshStandardMaterial({ color: 0x646b73, roughness: 0.48, metalness: 0.85 }), // rail base/web — the bright head sits on top
   red: new THREE.MeshStandardMaterial({ map: redTex, roughness: 0.22, metalness: 0.55, envMapIntensity: 1.25 }), // round-10 GLOSS (see teal)
@@ -232,7 +280,7 @@ const M = {
   domeXray: new THREE.MeshBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.55, depthWrite: false }), // translucent glowing dome in X-ray (round-6b)
   xray: new THREE.MeshBasicMaterial({ color: 0x1273cc, transparent: true, opacity: 0.55, depthWrite: false }),
   xrayBody: new THREE.MeshBasicMaterial({ color: 0x0d6ad2, transparent: true, opacity: 0, depthWrite: false }), // round-7: body X-ray fades with k (was a hard material swap = pop); round-8: richer glass blue
-  coal: new THREE.MeshStandardMaterial({ color: 0x14151a, roughness: 0.95 }),
+  coal: new THREE.MeshStandardMaterial({ map: (() => { const S0 = _seed; const t = noiseTex('#17181d', ['#23242c', '#0c0d10', '#2e3038', '#1e2126'], 2600); _seed = S0; return t; })() /* srand-shielded (r16's was a flat fill) */, roughness: 0.95 }), // ROUND 17: coal gets a chunky dark grain, not a flat fill
 };
 
 // ROUND 9 SEATING DATUM — one number the whole scene agrees on: the top of the rail head.
@@ -340,7 +388,7 @@ makeTrack(0); makeTrack(3.6);
   }
   // MID layer: tree line — ROUND 8: single cones are GONE. Each tree = a trunk + an irregular
   // displaced-icosahedron canopy (real geometry, sun-shaded), per-instance greens.
-  const leafTexC = textTex(512, 512, (g) => { g.fillStyle = '#466e2a'; g.fillRect(0, 0, 512, 512); paintLeafCanopy(g, 512, 2600); }); // round-15: cluster count up (1500 -> 2600) — denser leaf-cluster skin, finer dapple/crevice read
+  const leafTexC = textTex(1024, 1024, (g) => { const S0 = _seed; const dg = cnv(512, 512)[1]; paintLeafCanopy(dg, 512, 2600); const S1 = _seed; _seed = S0; g.fillStyle = '#466e2a'; g.fillRect(0, 0, 1024, 1024); paintLeafCanopy(g, 1024, 3400); _seed = S1; }); // ROUND 17 srand-shield (as metalTex): r16's (512,2600) consumption preserved, then the 1024/3400 quality paint runs // round-15: cluster count up (1500 -> 2600); ROUND 17 QUALITY: 1024 canvas + 3400 clusters — leaf clusters stay leaf-sized in close shots
   leafTexC.wrapS = leafTexC.wrapT = THREE.RepeatWrapping;
   const canopyGeo = new THREE.IcosahedronGeometry(1.55, 2);
   { const cp = canopyGeo.attributes.position; for (let i = 0; i < cp.count; i++) { const j = 0.80 + 0.24 * (0.5 + 0.5 * Math.sin(i * 12.9898) * Math.sin(i * 78.233)) + 0.16 * (0.5 + 0.5 * Math.sin(i * 39.7) * Math.sin(i * 11.31)) + 0.08 * Math.sin(i * 3.7) * Math.sin(i * 91.7); cp.setXYZ(i, cp.getX(i) * j, cp.getY(i) * j * 0.92, cp.getZ(i) * j); } canopyGeo.computeVertexNormals(); } // round-15: detail-2 crown + multi-frequency jitter — a leafy, broken silhouette instead of a smooth blob
@@ -432,7 +480,7 @@ makeTrack(0); makeTrack(3.6);
     if (name === seasonCur) return; seasonCur = name;
     const A = name === 'autumn';
     scene.background = A ? skyAutumnTex : skySummerTex;
-    scene.fog.color.set(A ? 0xb6babd : 0xd8e4ee); scene.fog.near = A ? 55 : 115; scene.fog.far = A ? 185 : 250;
+    scene.fog.color.set(A ? 0xb2b8ba : 0xd4e2dc); scene.fog.near = A ? 38 : 68; scene.fog.far = A ? 148 : 215; // ROUND 17: autumn haze tighter (grey morning + rain mist); summer keeps the layered-ridge veil
     sun.color.set(A ? 0xdfe4ea : 0xffbe78); sun.intensity = A ? 2.1 : 3.1;
     hemi.intensity = A ? 0.8 : 1.1;
     for (const m of hillMats) m.color.set(A ? 0xd8b28e : 0xffffff);
@@ -519,7 +567,16 @@ function archPathAt(cx, cy, w, h) { const p = new THREE.Path(); const r = w / 2,
   p.moveTo(cx - r, y0); p.lineTo(cx + r, y0); p.lineTo(cx + r, yT); p.absarc(cx, yT, r, 0, Math.PI, false); p.lineTo(cx - r, y0); return p; }
 function archShapeAt(cx, cy, w, h) { const s = new THREE.Shape(); const r = w / 2, y0 = cy - h / 2, yT = cy + h / 2 - r; // arched outline as a Shape
   s.moveTo(cx - r, y0); s.lineTo(cx + r, y0); s.lineTo(cx + r, yT); s.absarc(cx, yT, r, 0, Math.PI, false); s.lineTo(cx - r, y0); return s; }
-const cabInteriorM = new THREE.MeshStandardMaterial({ color: 0x0b0e13, roughness: 1 }); // near-black cab interior seen through the window hole
+const cabInTex = (() => { const srand = mulberry32(17031); // ROUND 17: private RNG — zero footprint on the shared srand stream, so the procedural world layout stays byte-identical to round 16
+  const [cv, g] = cnv(256, 256); g.fillStyle = '#262230'; g.fillRect(0, 0, 256, 256); // ROUND 17 QUALITY: the cab interior was a flat near-black fill — now dark steel panelling: brushed grain, panel seams with rivets, a warm spill low in the cab (firebox glow) and a soft lamp-warm pool behind the driver's head
+  for (let i = 0; i < 900; i++) { g.globalAlpha = 0.05 + srand() * 0.08; g.fillStyle = srand() > 0.5 ? '#3a3444' : '#15121c'; const x = srand() * 256; g.fillRect(x, srand() * 256, 1 + srand() * 2, 14 + srand() * 60); }
+  g.globalAlpha = 1; g.fillStyle = 'rgba(0,0,0,0.6)'; for (const x of [2, 84, 168, 252]) g.fillRect(x, 0, 3, 256);
+  g.fillStyle = 'rgba(255,255,255,0.13)'; for (const x of [5, 87, 171]) g.fillRect(x, 0, 1.5, 256);
+  g.fillStyle = 'rgba(10,8,14,0.7)'; for (const x of [43, 126, 209]) for (let y = 16; y < 256; y += 34) { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); }
+  const gr = g.createRadialGradient(128, 96, 8, 128, 96, 120); gr.addColorStop(0, 'rgba(255,196,110,0.20)'); gr.addColorStop(1, 'rgba(255,196,110,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+  const gr2 = g.createLinearGradient(0, 180, 0, 256); gr2.addColorStop(0, 'rgba(255,150,60,0)'); gr2.addColorStop(1, 'rgba(255,150,60,0.22)'); g.fillStyle = gr2; g.fillRect(0, 180, 256, 76);
+  return toTex(cv, 1); })();
+const cabInteriorM = new THREE.MeshStandardMaterial({ map: cabInTex, roughness: 0.95 }); // textured dark cab interior seen through the window hole
 function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   const g = new THREE.Group(); scene.add(g);
   const parts = { group: g, wheels: [], bodyMats: [], xrayMats: [] };
@@ -545,6 +602,27 @@ function makeLoco(o) { // o: {main, dark, wheel, label, winZ, pipeMat}
   box(0.06, 0.6, 0.06, M.gold, -0.22, 0.2, 0, bellG); box(0.06, 0.6, 0.06, M.gold, 0.22, 0.2, 0, bellG); box(0.55, 0.06, 0.06, M.gold, 0, 0.5, 0, bellG);
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.3, 0.42, 18, 1, true), M.gold); bell.position.y = 0.05; bell.castShadow = true; bellG.add(bell);
   cyl(0.1, 0.1, 0.08, M.gold, 0, 0.3, 0, bellG);
+  // ROUND 17 QUALITY — GLOWING HEADLAMP (Abid's Quality list: "glowing lamps"): a brass
+  // lamp box on the smokebox crown, an emissive lens, an additive halo, a real spotlight
+  // down the track and a warm pool + faint beam cone ahead. Levels are driven per frame
+  // at the end of update() from the season state (dim summer day -> strong autumn/dark).
+  {
+    const lampG = new THREE.Group(); lampG.position.set(3.30, 3.02, 0); body.add(lampG);
+    const housing = box(0.26, 0.36, 0.32, M.brass, 0, 0, 0, lampG); inkEdges(housing, 0.25);
+    box(0.30, 0.07, 0.36, M.black, 0, 0.21, 0, lampG); // cap
+    box(0.30, 0.07, 0.36, M.black, 0, -0.21, 0, lampG); // base
+    const lensM = new THREE.MeshStandardMaterial({ color: 0xffe9b8, roughness: 0.25, metalness: 0.1, emissive: 0xffbe5a, emissiveIntensity: 1.2 });
+    const lens = cyl(0.115, 0.115, 0.05, lensM, 0.15, 0, 0, lampG, 20); lens.rotation.z = Math.PI / 2; lens.castShadow = false;
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: blobTex('rgba(255,205,110,0.95)', 'rgba(255,160,50,0)'), transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
+    halo.position.set(0.34, 0, 0); halo.scale.set(1.15, 1.15, 1); lampG.add(halo);
+    const spot = new THREE.SpotLight(0xffc37a, 0, 30, 0.42, 0.65, 1.1); spot.position.set(3.48, 3.02, 0); body.add(spot);
+    spot.target.position.set(13, 0.2, 0); body.add(spot.target);
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(8.5, 3.6), new THREE.MeshBasicMaterial({ map: blobTex('rgba(255,196,105,0.85)', 'rgba(255,170,60,0)'), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(8.6, RAIL_TOP + 0.012, 0); pool.renderOrder = 2; g.add(pool); // the warm spill pooled on the track ahead (group space: rides the loco, flattens on its own track)
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 1.35, 7.5, 18, 1, true), new THREE.MeshBasicMaterial({ color: 0xffcf8a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+    cone.rotation.z = Math.PI / 2 - 0.10; cone.position.set(6.9, 2.72, 0); cone.castShadow = false; body.add(cone); // the beam made faintly visible in haze/rain air
+    parts.lamp = { lensM, halo, spot, pool, cone };
+  }
   const cab = box(1.9, 2.15, 1.95, o.main, -1.95, 1.95, 0, body); parts.bodyMats.push(cab); parts.cab = cab; inkEdges(cab, 0.3);
   { const rg = new THREE.CylinderGeometry(1.05, 1.05, 2.2, 14, 1, false, 0, Math.PI); rg.scale(0.28, 1, 1); // shallow barrel curve
     const roof = new THREE.Mesh(rg, M.roofBlue); roof.rotation.z = Math.PI / 2; roof.position.set(-1.95, 3.02, 0); roof.castShadow = true; body.add(roof); } // curved cab roof (round-6b: was a flat slab)
@@ -741,6 +819,48 @@ const smokes = [];
 for (let i = 0; i < 10; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, transparent: true, opacity: 0, depthWrite: false })); scene.add(s); smokes.push(s); }
 const domePuff = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, color: 0xf3e2b8, transparent: true, opacity: 0, depthWrite: false })); // round-8: sand-dust puff where the stream lands (the ref shows a pale dust burst at the dome mouth)
 domePuff.position.set(1.25, 3.80, 0.3); scene.add(domePuff); // round-9: at the lifted dome mouth
+// ---- ROUND 17 QUALITY: LIGHT RAYS + MIST (Abid's Quality mode: "light rays, haze") ----
+// Sun shafts: long additive planes aligned to the REAL sun direction (key light at
+// (7,10,-5) -> shafts fall along (-0.53,-0.76,0.38)), hung from the canopy line behind
+// the action so they read as god rays through the trees, never as lasers: soft-edged
+// gradient texture, per-shaft opacity 0.05-0.10, a slow breathing + roll sway driven
+// from f at the end of update(). Summer strength 1; the autumn aerial keeps a faint
+// 0.3; hidden from shot 6 on (grey storm light).
+const rayTexC = textTex(128, 512, (g) => {
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, 'rgba(255,242,205,0.95)'); gr.addColorStop(0.55, 'rgba(255,238,196,0.55)'); gr.addColorStop(1, 'rgba(255,238,196,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 512);
+  g.globalCompositeOperation = 'destination-in';
+  const gr2 = g.createLinearGradient(0, 0, 128, 0); gr2.addColorStop(0, 'rgba(0,0,0,0)'); gr2.addColorStop(0.30, 'rgba(0,0,0,1)'); gr2.addColorStop(0.70, 'rgba(0,0,0,1)'); gr2.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr2; g.fillRect(0, 0, 128, 512);
+});
+const sunUp = new THREE.Vector3(0.53, 0.76, -0.38).normalize(); // up the shaft = back toward the sun
+const rays = [];
+{
+  const raySpots = [ // [x, z, width, baseOpacity] — behind the summer action (hill-A foot / tree line) + two on the +z side for shot 3's reverse angle
+    [-7.5, -8.5, 2.6, 0.10], [-3.0, -10.5, 1.7, 0.08], [1.5, -7.5, 2.2, 0.09], [5.5, -11.0, 1.5, 0.07], [9.0, -8.0, 2.4, 0.08], [-10.5, -12.0, 1.9, 0.06],
+    [3.5, 11.5, 2.2, 0.07], [7.5, 12.5, 1.6, 0.06], [-4.5, 12.0, 1.9, 0.05]];
+  raySpots.forEach(([x, z, w, op], i) => {
+    const geo = new THREE.PlaneGeometry(w, 17); geo.translate(0, -8.5, 0); // origin at the shaft's top
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: rayTexC, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+    m.position.set(x, 11.8, z);
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sunUp);
+    const roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (i * 0.83) % 1.6 - 0.8);
+    m.quaternion.copy(q).multiply(roll);
+    m.renderOrder = 3; m.castShadow = false; scene.add(m);
+    rays.push({ m, base: op, ph: i * 1.37, q0: m.quaternion.clone() });
+  });
+}
+// Low mist: big soft sprites lying along the autumn valley + far ridge feet, drifting
+// slowly. Autumn only (update() gates them on the season state).
+const mists = [];
+{
+  const mistSpots = [[-16, 3.0, -15, 24, 6.5, 0.075], [10, 2.6, -17, 28, 7.5, 0.06], [22, 3.4, 15, 22, 6.0, 0.07], [-24, 2.8, 16, 26, 7.0, 0.055], [0, 4.2, -24, 34, 9.0, 0.05], [-6, 4.0, 25, 30, 8.5, 0.045]];
+  mistSpots.forEach(([x, y, z, sx, sy, op], i) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: smokeTexC, color: 0xdfe9ec, transparent: true, opacity: 0, depthWrite: false }));
+    s.position.set(x, y, z); s.scale.set(sx, sy, 1); s.visible = false; scene.add(s);
+    mists.push({ s, base: op, x0: x, ph: i * 2.11 });
+  });
+}
 // ROUND 8: dust motes DELETED — the additive points hanging in the air were the floating
 // glowing dots that made every frame read as a blurred painting (Abid's verdict).
 
@@ -898,6 +1018,24 @@ function l1MouthTex(kind) {
       g.save(); g.beginPath(); l1ell(g, 0.004, 0.014, 0.0195, 0.029); g.clip();
       g.beginPath(); l1ell(g, 0.004, 0.040, 0.0155, 0.011); g.fillStyle = '#c25a5a'; g.fill(); g.restore();
       g.beginPath(); l1ell(g, 0.004, 0.014, 0.0195, 0.029); l1InkStroke(g, 0.009);
+    }
+    /* ROUND 17 — SPEAKING + LAUGHING mouths (Abid: "bolna, hasna — most important").
+       talk1/2/3 are the syllable flap in three apertures; 'laugh' is the wide
+       open grin (teeth band on top, tongue low) the rival throws his head back with. */
+    else if (kind === 'talk1') { g.beginPath(); l1ell(g, 0.004, 0.012, 0.0115, 0.0135); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.0085); }
+    else if (kind === 'talk2') { g.beginPath(); l1ell(g, 0.004, 0.015, 0.0165, 0.024); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.0085);
+      g.save(); g.beginPath(); l1ell(g, 0.004, 0.015, 0.0165, 0.024); g.clip(); g.beginPath(); l1ell(g, 0.004, 0.034, 0.0125, 0.009); g.fillStyle = '#c25a5a'; g.fill(); g.restore(); }
+    else if (kind === 'talk3') { g.beginPath(); l1ell(g, 0.004, 0.017, 0.0215, 0.032); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.009);
+      g.save(); g.beginPath(); l1ell(g, 0.004, 0.017, 0.0215, 0.032); g.clip(); g.beginPath(); l1ell(g, 0.004, 0.042, 0.0165, 0.012); g.fillStyle = '#c25a5a'; g.fill(); g.restore();
+      g.beginPath(); l1ell(g, 0.004, 0.017, 0.0215, 0.032); l1InkStroke(g, 0.009); }
+    else if (kind === 'laugh') { /* wide open grin: dark-red mouth stretched corner to corner, teeth band, tongue */
+      const P = () => { g.moveTo(-0.052, -0.006); g.quadraticCurveTo(0, 0.016, 0.054, -0.008); g.quadraticCurveTo(0.040, 0.040, 0.004, 0.042); g.quadraticCurveTo(-0.038, 0.040, -0.052, -0.006); g.closePath(); };
+      g.beginPath(); P(); g.fillStyle = '#59222d'; g.fill();
+      g.save(); g.beginPath(); P(); g.clip();
+      g.fillStyle = '#fdf6ec'; g.fillRect(-0.056, -0.012, 0.114, 0.016); // teeth band
+      g.strokeStyle = 'rgba(36,23,38,0.5)'; g.lineWidth = 0.0035; for (const tx of [-0.026, 0.002, 0.030]) { g.beginPath(); g.moveTo(tx, -0.011); g.lineTo(tx, 0.003); g.stroke(); }
+      g.beginPath(); l1ell(g, 0.002, 0.040, 0.026, 0.011); g.fillStyle = '#c25a5a'; g.fill(); g.restore();
+      g.beginPath(); P(); l1InkStroke(g, 0.009);
     }
     else l1brush(g, [-0.024, 0.005], [0.004, 0.008], [0.03, -0.005], 0.004, 0.0105, 0.005);   /* 'line' */
   });
@@ -1231,7 +1369,7 @@ function setExpr(c, e, b, m, cheekAmp) {
   const fp = c.userData.face; if (!fp) return;
   fp.eyes.material.map = l1EyesTex(e).tex;
   fp.brows.material.map = l1BrowsTex(b).tex;
-  fp.mouth.material.map = l1MouthTex(m).tex;
+  fp.mouth.material.map = l1MouthTex(m).tex; c.userData.mouthKey = m; // ROUND 17: keep the talk system's guard in sync with expression swaps
   if (cheekAmp != null) fp.cheek.material.map = l1CheekTex(cheekAmp).tex;
 }
 function setExprGuard(c, e, b, m, cheekAmp) { // swap only on change (the film's exprAt discipline)
@@ -1244,6 +1382,40 @@ function blinkTick(c, f) { // the L1 blink: eyes-plane squash on a ~3.3 s clock 
   if (fp.eyesBaseY == null) fp.eyesBaseY = fp.eyes.scale.y;
   fp.eyes.scale.y = fp.eyesBaseY * k;
 }
+/* ---- ROUND 17 SPEECH: the mouth moves WITH the voice ----
+   Word windows are the Whisper word timings of segments.json (frames @30fps),
+   each with a syllable count. speakOpen() turns a word into syllable bumps —
+   the mouth opens per syllable and closes in the gaps, so the flap lands on
+   the voice's own rhythm instead of flapping randomly. Only true dialogue
+   beats get it (the narrator's lines stay on held faces — and shot 4d's
+   engineer famously NEVER answers: his mouth stays shut on purpose). */
+const RIV_BOAST = [[357, 359, 1], [359, 363, 1], [363, 366, 1], [366, 381, 4], [381, 390, 1], [390, 394, 1], [394, 400, 2], [400, 406, 1]]; // seg 4: "Is that a locomotive or a litter box?"
+const RIV_BEG = [[1712, 1714, 1], [1714, 1723, 2], [1729, 1734, 1], [1734, 1739, 2], [1739, 1744, 1], [1744, 1756, 1]]; // seg 14: "Not begging, throw only some sand!"
+const ENG_SORRY = [[1771, 1780, 2], [1787, 1791, 1], [1791, 1798, 1], [1798, 1801, 1], [1801, 1804, 1], [1804, 1807, 1], [1807, 1813, 1]]; // seg 15: "Sorry, the sand is for the cat."
+function speakOpen(words, f) {
+  for (const [a, b, syl] of words) {
+    if (f >= a - 1 && f <= b + 1) {
+      const u = (f - a) / Math.max(1, b - a);
+      const env = Math.pow(Math.abs(Math.sin(u * syl * Math.PI)), 0.7); // one bump per syllable
+      const edge = Math.min(1, (f - a + 1) / 2, (b + 1 - f) / 2);        // soft in/out at the word's edges
+      return clamp01(env * Math.max(0, edge));
+    }
+  }
+  return 0;
+}
+function mouthSet(c, kind) {
+  const fp = c.userData.face; if (!fp) return;
+  if (c.userData.mouthKey === kind) return; c.userData.mouthKey = kind;
+  fp.mouth.material.map = l1MouthTex(kind).tex;
+}
+function talkTick(c, f, words, base) { // drive the mouth for one speaking character; returns openness 0..1
+  const o = speakOpen(words, f);
+  mouthSet(c, o < 0.18 ? base : o < 0.48 ? 'talk1' : o < 0.78 ? 'talk2' : 'talk3');
+  const fp = c.userData.face;
+  if (fp) { if (fp.mouthBaseSY == null) fp.mouthBaseSY = fp.mouth.scale.y; fp.mouth.scale.y = fp.mouthBaseSY * (1 + 0.13 * o); } // the jaw works a little under the flap
+  return o;
+}
+const springBack = (f, t0, rate = 0.45, decay = 8) => f > t0 ? Math.sin((f - t0) * rate) * Math.exp(-(f - t0) / decay) : 0; // follow-through: a damped settle after a move lands
 function armsRest(c, lift = 0.02) { l1SolveArm(c.armR, 1, 0.31, lift, 1); l1SolveArm(c.armL, -1, -0.31, lift, 1); }
 function legsRestC(c) {
   const [a, b] = c.userData.legBase || [0, 0];
@@ -1398,7 +1570,7 @@ let KID = null;
   checkTex.wrapS = checkTex.wrapT = THREE.RepeatWrapping; checkTex.repeat.set(2, 2);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(10, 8), new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.6 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; kitchen.add(floor);
-  const wall = box(10, 4.4, 0.2, new THREE.MeshStandardMaterial({ color: 0xeadfc6, roughness: 0.95 }), 0, 2.2, -3.4, kitchen); wall.castShadow = false;
+  const wall = box(10, 4.4, 0.2, new THREE.MeshStandardMaterial({ map: (() => { const S0 = _seed; const t = noiseTex('#eadfc6', ['#e0d0ae', '#f4ecd8', '#d5c298', '#e8dcbc'], 2400); _seed = S0; return t; })(), roughness: 0.95 }), 0, 2.2, -3.4, kitchen); wall.castShadow = false; // ROUND 17: plaster grain, not a flat fill (noiseTex srand-shielded: r16's wall was flat M.paper with no srand use — the grain must not shift the stream)
   const cabM = new THREE.MeshStandardMaterial({ map: woodTex('#efe3c8', '#d8c9a4', '#faf2dc', 3), roughness: 0.8 });
   for (let i = 0; i < 4; i++) { const cb = box(1.7, 1.9, 0.55, cabM, -3.3 + i * 1.85, 0.95, -3.05, kitchen); inkEdges(cb, 0.3); }
   const counter = box(7.6, 0.1, 0.75, M.woodDark, -0.35, 1.95, -3.0, kitchen);
@@ -1406,7 +1578,7 @@ let KID = null;
   /* window with yellow curtains on the back wall */
   const winF = box(1.9, 1.5, 0.08, M.woodDark, 2.9, 2.9, -3.28, kitchen); winF.castShadow = false;
   const winG = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 1.26), new THREE.MeshBasicMaterial({ color: 0xbfe0ee })); winG.position.set(2.9, 2.9, -3.22); kitchen.add(winG);
-  const curtM = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.9 });
+  const curtM = new THREE.MeshStandardMaterial({ map: textTex(128, 128, (g) => { g.fillStyle = '#f2c230'; g.fillRect(0, 0, 128, 128); for (let x = 0; x < 128; x += 16) { g.fillStyle = 'rgba(160,110,10,0.35)'; g.fillRect(x, 0, 5, 128); g.fillStyle = 'rgba(255,240,180,0.4)'; g.fillRect(x + 8, 0, 4, 128); } }), roughness: 0.9 }); // ROUND 17: curtain fold stripes, not a flat fill
   box(0.42, 1.5, 0.06, curtM, 2.12, 2.9, -3.18, kitchen).castShadow = false;
   box(0.42, 1.5, 0.06, curtM, 3.68, 2.9, -3.18, kitchen).castShadow = false;
   box(2.0, 0.3, 0.06, curtM, 2.9, 3.62, -3.18, kitchen).castShadow = false;
@@ -1434,11 +1606,11 @@ const lknob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), M.red); lk
 const ENG2 = (() => {
   const c = buildL1Char('engineer', { seated: true, expr: 'neutral', S: 1.12, turn: 0.12, look: 0.18, headTilt: 0.02 });
   ownFace(c); c.userData.legBase = [c.hips.children[0].rotation.z, c.hips.children[1].rotation.z];
-  dressEngineer(c);
+  const scarf2 = dressEngineer(c);
   setExpr(c, 'lid', 'flat', 'line', 0.1);
   c.group.position.set(-1.98, 1.16, 0.97); c.group.rotation.y = 0.12; blue.body.add(c.group); c.group.visible = false; // ROUND 16: seated AT the window like the rival (z 0.28 left him 0.70 behind the cab backdrop plane, which rendered him invisible in shots 4d/11/12/13 — the window read as an empty black arch)
   const torso = c.hips.children[2];
-  return { grp: c.group, char: c, headG: c.headG, spine: torso };
+  return { grp: c.group, char: c, headG: c.headG, spine: torso, scarf: scarf2 }; // ROUND 17: scarf exposed for follow-through on the lever pull
 })();
 /* the cat with its mouth open (shot 13) — the dome cat card, mouth painted over the muzzle */
 const texCatOpen = (() => { const [cv, g] = cnv(512, 512); g.drawImage(texCat.image, 0, 0);
@@ -1459,6 +1631,7 @@ const capCv = document.createElement('canvas'); capCv.width = 1024; capCv.height
 const capTex = new THREE.CanvasTexture(capCv); capTex.colorSpace = THREE.SRGBColorSpace;
 const capPlane = oPlane(680, 100, 0, -232); capPlane.material.map = capTex; capPlane.renderOrder = 3;
 let capCurrent = '__';
+let capPrev = '__', capPunchF = -100; // ROUND 17 HOOK: each fresh caption word lands with a scale punch (see update())
 function setCaption(txt) {
   if (txt === capCurrent) return; capCurrent = txt;
   const g = capCv.getContext('2d'); g.clearRect(0, 0, 1024, 150);
@@ -1672,6 +1845,8 @@ function engIdle(f, t) { // ROUND 14: the L1 film's alive layer — breath bob o
 function update(f) {
   const t = f / FPS;
   setCaption(captionAt(t));
+  if (capCurrent !== capPrev) { capPrev = capCurrent; capPunchF = f; } // ROUND 17 HOOK: a fresh word PUNCHES in (scale pop decaying over ~5 frames) instead of fading — the first word hits with the first voice beat at f0
+  { const pk = 1 + 0.20 * Math.exp(-Math.max(0, f - capPunchF) / 5); capPlane.scale.set(pk, pk, 1); }
   if (tuftsMeshRef.shader) tuftsMeshRef.shader.uniforms.uTime.value = t; // round-15: grass wind clock (deterministic in f)
   blue.group.position.x = 0; cars.position.x = 0; setXray(0, f);
   ENG.grp.visible = true; ENG.sack.visible = true; RIV.grp.visible = false; tuftsMeshRef.tufts.visible = true;
@@ -1692,7 +1867,7 @@ function update(f) {
   blue.halos.forEach(hs => hs.material.opacity = 0);
   smokes.forEach(s => s.material.opacity = 0);
   if (f < 80) { // 1a SAND POUR — the pour pose HELD from f0 (round-11 retime), GRIP-LOCKED sack, stream measured from the sack mouth
-    const [cp, cl] = camEval([[0, [-4.5, 4.2, 7.2], [1.0, 3.72, 0]], [40, [-3.95, 4.12, 6.5], [1.08, 3.68, 0]], [79, [-3.5, 3.75, 5.9], [1.15, 3.62, 0]]], f); // BREAKDOWN 1a: slow push-in with a slight arc, never static
+    const [cp, cl] = camEval([[0, [-4.9, 4.35, 7.9], [1.0, 3.72, 0]], [30, [-4.15, 4.12, 6.6], [1.05, 3.70, 0]], [60, [-3.62, 3.86, 6.02], [1.12, 3.65, 0]], [79, [-3.5, 3.75, 5.9], [1.15, 3.62, 0]]], f); // BREAKDOWN 1a: slow push-in with a slight arc, never static — ROUND 17 HOOK ("hook harder"): the push now STARTS wide and drives ~25% tighter across the first 2 s, the engineer big in frame from f0; the same arc continues to the round-16 end key
     ENG.grp.position.set(0.15, 3.47, 0.15); ENG.grp.scale.setScalar(0.8); // feet on the steam-dome top (world 3.47 after the body lift)
     engIdle(f, t); // idle FIRST — the pose below overrides its channels
     // ROUND 11 RETIME — the extracted reference pour is a HELD POSE: he OPENS the shot
@@ -1717,7 +1892,7 @@ function update(f) {
     ENG.torso.rotation.z = -0.10; // a little extra torso curl on top of the spine bend
     ENG.scarf.rotation.z = -0.5 + 0.06 * Math.sin((f - 7) * 0.13); // lagged follow-through
     syncRod(blue);
-    const act = seg01(f, 0, 5); // round-11: the stream runs from f0 and is still running at the cut
+    const act = seg01(f, -6, 2); // round-11: the stream runs from f0 and is still running at the cut — ROUND 17 HOOK: the window is shifted so f0 ALREADY pours at ~85% (the old seg01(f,0,5) was exactly 0 at frame 0 — the first frame had no stream at all); full strength by f2
     // ROUND 14 STREAM (particle-system skill): 700 grains on gravity-integrated ballistic arcs.
     if (act > 0.02) {
       ENG.grp.updateMatrixWorld(true);
@@ -1759,16 +1934,16 @@ function update(f) {
     ENG.scarf.rotation.z = -0.15 + 0.05 * Math.sin((f - 4) * 0.14);
     engIdle(f, t); syncRod(blue);
     badgeTon.visible = f >= 238; if (badgeTon.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 238, 250)); badgeTon.scale.set(bs, bs, 1); } // BREAKDOWN: "1 TON" pops on "ton" (7.92 s = f238; round 14 popped it at f222)
-    badgeZero.visible = f >= 268; if (badgeZero.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 268, 280)); badgeZero.scale.set(bs, bs, 1); } // "$0" lands just after "for free." (round 14: f244)
+    badgeZero.visible = f >= 258; if (badgeZero.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 258, 270)); badgeZero.scale.set(bs, bs, 1); } // ROUND 17 BEAT FIX: "$0" pops ON "for free." (8.60 s = f258 per BREAKDOWN 2b) — round 16's f268 sat 10 frames late, past the word
     finishCam(f, cp, cl, 0.8);
   } else if (f < 350) { // 3a RED ARRIVES — decelerating ease-out, rival in window
     const arr = easeOut(clamp01((f - 282) / 63)), rx = lerp(-17, -1.4, arr); red.group.position.x = rx; blue.group.position.x = 6.5;
     red.wheels.forEach(w => w.userData.spin(-(rx + 17) / 0.9));
     const [cp, cl] = camEval([[279, [9.8, 3.6, -7.0], [1.2, 2.3, 2.0]], [349, [2.5, 2.7, -3.6], [-2.6, 2.5, 3.2]]], f); // ROUND 16: the open key sat inside the blue loco's frame edge (only a teal sliver showed for the first second) — pulled up-front so the blue engine opens IN frame, foreground-left, as BREAKDOWN 3a specifies
     ENG.grp.visible = false;
-    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.22, 1.708, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: head centre lands on the window centre; z inside the window hole
+    RIV.grp.visible = true; RIV.grp.position.set(rx - 2.22, 1.708 - 0.022 * pulse(f, 344, 6), 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: head centre lands on the window centre; z inside the window hole — ROUND 17 PHYSICS: a squash dip as the big engine's stop lands (~f344), weight arriving before he settles
     driveHead(RIV.char, -0.24 + 0.10 * arr, 0.04, -0.03 + 0.015 * Math.sin(f * 0.11), 0.008 * Math.sin(f * 0.85)); // BREAKDOWN 3a: head turned toward the blue engineer, settling as the engine stops
-    RIV.spine.rotation.x = -0.10 * (1 - arr) - 0.03; // he leans OUT with the arrival, settles as it stops
+    RIV.spine.rotation.x = -0.10 * (1 - arr) - 0.03 - 0.035 * pulse(f, 344, 6) + 0.02 * springBack(f, 350, 0.5, 7); // he leans OUT with the arrival, the stop SQUASHES him a touch, then a spring settle (follow-through, no linear stop)
     RIV.armL.grp.rotation.z = -0.4; RIV.armL.foreG.rotation.z = -0.2;
     RIV.armR.grp.visible = true; RIV.armR.grp.rotation.z = 0.55; RIV.armR.foreG.rotation.z = -0.85; // right forearm rests ON the sill
     syncRod(red);
@@ -1781,9 +1956,19 @@ function update(f) {
     const lbob = Math.abs(Math.sin(f * 0.19)) * laugh; // ≈0.55 s bounce, enveloped
     // BREAKDOWN 3b: nod accents on "locomotive" (f366), "or a" (f381), "litter box?" (f399)
     const accents = 0.055 * (pulse(f, 366, 6) + pulse(f, 381, 6) + pulse(f, 399, 6));
+    /* ROUND 17 — BOLNA + HASNA (Abid: "most important"): this is the rival's own line,
+       so his MOUTH works with the voice — talkTick flaps it on the Whisper syllable
+       timings of seg 4 — and on the three phrase accents the line breaks into a real
+       LAUGH: head thrown back, mouth wide (teeth + tongue), shoulders shaking in
+       short bursts. Between bursts he speaks through the held grin. */
+    const chuckle = Math.pow(Math.max(0, Math.sin(f * 0.34)), 3) * (0.40 + 0.30 * Math.sin(f * 0.052));
+    const L = clamp01(chuckle + 0.9 * (pulse(f, 366, 7) + pulse(f, 381, 7) + pulse(f, 399, 7))); // laugh amount 0..1
+    if (L > 0.5) setExprGuard(RIV.char, 'happy', 'up', 'laugh', 0.55);
+    else { setExprGuard(RIV.char, 'lid', 'angry', 'smile', 0.12); talkTick(RIV.char, f, RIV_BOAST, 'smile'); }
     RIV.grp.visible = true; RIV.grp.position.set(-3.62, 1.708 + 0.014 * lbob, 2.477); RIV.grp.scale.setScalar(1); RIV.grp.rotation.y = Math.PI; // L1 seat: face ≈0.60 of the window width, tall cap clears the arch
-    driveHead(RIV.char, 0.08 * Math.sin(f * 0.09) * laugh, 0.10 * lbob + 0.02 + accents, -0.05 + 0.03 * Math.sin(f * 0.13) * laugh, 0.014 * lbob);
-    RIV.spine.rotation.x = 0.03 * lbob; // the shoulders work under the laughing head
+    driveHead(RIV.char, 0.08 * Math.sin(f * 0.09) * laugh, 0.10 * lbob + 0.02 + accents - 0.14 * L, -0.05 + 0.03 * Math.sin(f * 0.13) * laugh, 0.014 * lbob + 0.010 * L * Math.sin(f * 0.9)); // pitch term: -0.14*L throws the head BACK on the laugh bursts
+    RIV.spine.rotation.x = 0.03 * lbob - 0.055 * L; // shoulders hunch back with the laugh
+    RIV.spine.rotation.z = 0.038 * Math.sin(f * 0.9) * L; // ...and SHAKE side to side in the bursts
     RIV.armL.grp.rotation.z = -1.15 + 0.06 * Math.sin(f * 0.17) * laugh; // the pointing arm stays out of the window, wagging at the laugh's tempo
     RIV.armL.foreG.rotation.z = -0.2 + 0.04 * Math.sin(f * 0.17 + 0.7) * laugh;
     RIV.armR.grp.visible = false; // right arm stays inside the cab
@@ -1841,7 +2026,7 @@ function update(f) {
     smokes.forEach((s, i) => { const ph = ((f * 0.8 + i * 13) % 56) / 56, onRed = i >= 5;
       s.position.set((onRed ? rx + 3.3 : bx + 2.95) + ph * 1.6, 4.1 + ph * 2.6, (onRed ? 3.6 : 0) - ph * 0.7);
       const sc = 0.8 + ph * 2.0; s.scale.set(sc, sc, 1); s.material.opacity = 0.42 * (1 - ph); });
-    if (f >= 655) { graphPlane.visible = true; graphPlane.material.map = graphTexs[1]; wmPlane.position.x = 200; } // BREAKDOWN: the route graph lands on "40 cars" (22.68 s = f680, building from f655; round 14 waited until f716)
+    if (f >= 660) { graphPlane.visible = true; graphPlane.material.map = graphTexs[1]; wmPlane.position.x = 200; } // BREAKDOWN: the route graph appears at ≈22.0 s (f660) and the hill markers build 23-24 s; ROUND 17 BEAT FIX: round 16's f655 sat 5 frames ahead of the breakdown's mark
     const [cp, cl] = camEval([[604, [17.5, 11.6, 14.4], [-6, 0.6, 1.8]], [732, [12.0, 10.4, 12.8], [-11, 0.6, 1.8]]], f); // high aerial behind them, pushing forward as they run away
     finishCam(f, cp, cl, 0.8);
   } else if (f < 853) { // 6 — HILL 1, still dry: the big engine storms up (seg 7)
@@ -1903,7 +2088,16 @@ function update(f) {
     ENG.grp.visible = false;
     const tt = f / FPS;
     KID.grp.position.x = 0.55 * Math.sin(tt * 1.9);           // he slides in place...
-    KID.grp.position.y = 0.02 * Math.abs(Math.sin(f * 0.55)); // ...on the spot, bobbing
+    /* ROUND 17 PHYSICS — weight in the steps: the old bob was a weightless sine.
+       Now the body DROPS fast and SQUASHES at each footfall (contact when |sin|
+       bottoms out) and stretches on the push-off — anticipation/follow-through
+       in the run cycle itself. */
+    const sf = Math.abs(Math.sin(f * 0.55)), squash = Math.pow(1 - sf, 3);
+    KID.grp.position.y = 0.022 * sf - 0.020 * squash; // ...on the spot, bobbing — with a landing dip
+    if (KID.hipBase == null) KID.hipBase = KID.char.hips.position.y;
+    KID.char.hips.position.y = KID.hipBase - 0.018 * squash;
+    KID.char.inner.scale.y = 1.3 * (1 - 0.05 * squash); KID.char.inner.scale.x = 1.3 * (1 + 0.022 * squash); // squash & stretch volume
+    KID.char.hips.children[2].rotation.x = 0.055 + 0.02 * Math.sin(f * 0.55 + 0.4); // he LEANS into the run (was bolt upright)
     walkPose(KID.char, f * 0.55, 0.38);                       // while his legs keep going
     const ph = f * 0.42;                                      // arms windmill, opposite phases
     l1SolveArm(KID.char.armR, 1, 0.34 * Math.sin(ph), 0.60 + 0.30 * Math.cos(ph), 1);
@@ -1940,20 +2134,31 @@ function update(f) {
       for (const p of blue.pipes) p.material = M.pipeGlow; for (const p of blue.pipesXray) p.visible = true;
       blue.nodes.forEach(nd => nd.material.emissiveIntensity = 1.8);
       ENG.grp.visible = false; ENG2.grp.visible = true;
-      const pull = seg01(f, 1520, 1545) - 0.45 * seg01(f, 1562, 1592); // BREAKDOWN 11: the pull lands ON "pulls a lever" (50.66-51.16 s)
+      /* ROUND 17 PHYSICS + BEAT: the pull is retimed onto the word and given a
+         human shape — ANTICIPATION (he hauls back, f1502-1516, pull goes negative),
+         the THROW lands exactly on "pulls a lever" (50.66-51.16 s = f1520-1535),
+         then a damped FOLLOW-THROUGH settle (the lever, his spine and his scarf
+         all overshoot and ease out) before the partial recovery. Round 16's
+         seg01(1520,1545) finished 10 frames AFTER the word ended, on a plain
+         smoothstep — a robot ramp. */
+      let pull = -0.16 * seg01(f, 1502, 1516) + seg01(f, 1516, 1536);
+      if (f > 1536) pull += 0.09 * springBack(f, 1536, 0.5, 9) * (1 - seg01(f, 1562, 1592));
+      pull -= 0.45 * seg01(f, 1562, 1592);
       leverStick.rotation.z = -0.55 * pull;
       l1SolveArm(ENG2.char.armR, 1, 0.339 + 0.10 * pull, 0.428 - 0.07 * pull, 1); // the hand rides the lever knob
       l1SolveArm(ENG2.char.armL, -1, -0.30, 0.10, 1);
       // BREAKDOWN 11 neck/body: he leans INTO the pull (spine pitch + roll) and looks
       // DOWN at the lever while it travels, then lifts his head to look forward.
+      // (the negative wind-up leans him BACK first — the anticipation reads in the body)
       ENG2.spine.rotation.x = -0.10 * pull + rideVib(f, 0.005); ENG2.spine.rotation.z = -0.06 * pull;
+      if (ENG2.scarf) ENG2.scarf.rotation.z = -0.35 * pull + (f > 1536 ? 0.13 * springBack(f, 1540, 0.42, 10) : 0); // the neckerchief trails the throw and settles a beat later (follow-through)
       driveHead(ENG2.char, -0.05, 0.03 + 0.24 * pull, 0.02 * Math.sin(f * 0.1));
       setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1); blinkTick(ENG2.char, f);
       blue.group.updateMatrixWorld(true);
       const ems = [1.0, -1.35, 2.95].map(wx => ({ o: blue.group.localToWorld(new THREE.Vector3(wx, 1.15, 0.85)), t: blue.group.localToWorld(new THREE.Vector3(wx + 0.35, RAIL_TOP + 0.005, 0.72)), T: 0.34 }));
       trickleStream.update(f, ems, 0.9); // a trickle falls in front of EVERY wheel
       catCard.visible = true; const dp = blue.group.localToWorld(new THREE.Vector3(1.25, 3.98, 0.15)); catCard.position.copy(dp); catCard.scale.setScalar(0.8); billboard(catCard);
-      badgeGripV.visible = f >= 1593; if (badgeGripV.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1593, 1605)); badgeGripV.scale.set(bs, bs, 1); } // BREAKDOWN 11: ✓ is on screen by the "of every wheel," frame (53.5 s; round 14 popped it at f1558)
+      badgeGripV.visible = f >= 1596; if (badgeGripV.visible) { const bs = 0.5 + 0.5 * easeOutBack(seg01(f, 1596, 1608)); badgeGripV.scale.set(bs, bs, 1); } // BREAKDOWN 11: ✓ pops at ≈53.2 s (f1596) — ROUND 17 BEAT FIX: round 16's f1593 sat 3 frames early of the breakdown's mark
       finishCam(f, [bx - 4.1, 3.1, 7.3 - 0.7 * segIO(f, 1480, 1599)], [bx - 0.9, 2.3, 0.4], 0.6); // side tracking at the cab, pushing in (ROUND 16: re-aimed AT the cab — the old aim centred the boiler and pushed the cab/engineer to the frame's dark edge during the lever beat)
     } else { // 11b wide: his 40 cars walk straight up the hill while the top engineer slides back down
       hillSet.visible = true;
@@ -1978,8 +2183,11 @@ function update(f) {
     blue.group.position.set(4.4, 0, 0); red.group.position.set(0.2, -0.043, 3.6);
     rainSys.update(f, 1.2, 1.8, 0.8);
     ENG.grp.visible = false; ENG2.grp.visible = true; setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.1); blinkTick(ENG2.char, f);
-    driveHead(ENG2.char, -0.28, 0.02, 0); // BREAKDOWN 12: his head is TURNED to the rival, held deadpan
+    // ROUND 17 PHYSICS: the head TURN now has momentum — it swings over ~18 frames and
+    // overshoots a hair before settling (round 16 teleported it to -0.28 on f1711).
+    driveHead(ENG2.char, -0.28 * segIO(f, 1711, 1729) - 0.05 * springBack(f, 1729, 0.45, 8), 0.02, 0); // BREAKDOWN 12: his head is TURNED to the rival, held deadpan
     RIV.grp.visible = true; seatRival(0.008 * Math.sin(f * 0.19)); setExprGuard(RIV.char, 'wide', 'up', 'gasp', 0.3);
+    talkTick(RIV.char, f, RIV_BEG, 'talk1'); // ROUND 17 BOLNA: "Not begging, throw only some sand!" is HIS line — the mouth flaps on seg-14's syllables over the pleading face; between words it falls back to a small pleading open
     // BREAKDOWN 12: pleading head — side-to-side tilts plus a nod on each word ("throw" f1729, "only" f1734, "sand!" f1744)
     driveHead(RIV.char, -0.10, -0.04 + 0.055 * (pulse(f, 1729, 5) + pulse(f, 1734, 5) + pulse(f, 1744, 5)), 0.06 * Math.sin(f * 0.21));
     RIV.spine.rotation.x = -0.05; // leaning out toward him as he begs
@@ -1990,18 +2198,21 @@ function update(f) {
     applySeason('autumn');
     blue.group.position.set(0, 0, 0);
     rainSys.update(f, 0.5, 0.8, 0.55);
-    subPill.visible = f >= 1810; // BREAKDOWN 13: the Subscribe pill lands at ≈60.4 s, with the cat (round 14 showed it for the whole shot)
-    if (f < 1820) { // 13a close on the blue driver
+    subPill.visible = f >= 1812; // BREAKDOWN 13: the Subscribe pill lands at ≈60.4 s (f1812), with the cat (round 14 showed it for the whole shot)
+    if (f < 1807) { // 13a close on the blue driver
       ENG.grp.visible = false; ENG2.grp.visible = true; setExprGuard(ENG2.char, 'lid', 'flat', 'line', 0.12); blinkTick(ENG2.char, f);
-      // BREAKDOWN 13a: a slow head-shake "no" on "Sorry,", then the head turns down toward the dome as he delivers the line
-      const shake = -0.16 * Math.sin(seg01(f, 1771, 1805) * Math.PI * 2) * (1 - seg01(f, 1805, 1819));
-      driveHead(ENG2.char, shake, 0.03 + 0.14 * seg01(f, 1800, 1819), 0.01);
-      const [cp, cl] = camEval([[1771, [-0.2, 2.8, 5.4], [-1.9, 2.55, 0.5]], [1819, [-0.35, 2.75, 4.9], [-1.9, 2.55, 0.5]]], f); // ROUND 16: eased back a step — with the engineer back in his window (seat fix) the arch no longer needs to overfill the frame to read
+      talkTick(ENG2.char, f, ENG_SORRY, 'line'); // ROUND 17 BOLNA: "Sorry, the sand is for the cat." is the engineer's OWN line — his mouth works on seg-15's syllables under the deadpan (the shake rides on top)
+      // BREAKDOWN 13a: a slow head-shake "no" on "Sorry,", then the head turns down toward the dome as he delivers the line — ROUND 17 BEAT FIX: both moves now COMPLETE by the cut (f1807, below) instead of trailing to f1819
+      const shake = -0.16 * Math.sin(seg01(f, 1771, 1798) * Math.PI * 2) * (1 - seg01(f, 1798, 1806));
+      driveHead(ENG2.char, shake, 0.03 + 0.14 * seg01(f, 1792, 1806), 0.01);
+      const [cp, cl] = camEval([[1771, [-0.2, 2.8, 5.4], [-1.9, 2.55, 0.5]], [1806, [-0.35, 2.75, 4.9], [-1.9, 2.55, 0.5]]], f); // ROUND 16: eased back a step — with the engineer back in his window (seat fix) the arch no longer needs to overfill the frame to read
       finishCam(f, cp, cl, 0.5);
-    } else { // 13b the cat, in the sand dome, mouth open (it opens on "cat." — f1807; this phase opens at f1820, already open)
+    } else { // 13b the cat, in the sand dome — ROUND 17 BEAT FIX: the cut now lands ON "cat." (60.22 s = f1807, per BREAKDOWN 13; round 16 cut at f1820, 13 frames after the word) and the cat's mouth OPENS on the word: closed card f1807-1812, open card from f1813
       ENG.grp.visible = false;
-      catOpen.visible = true; catOpen.position.set(1.25, 4.02 + 0.012 * Math.sin(f * 0.1), 0.22); catOpen.scale.setScalar(1.05); billboard(catOpen);
-      const [cp, cl] = camEval([[1820, [1.4, 3.85, 3.2], [1.25, 3.85, 0]], [1852, [1.35, 3.8, 2.75], [1.25, 3.85, 0]]], f); // slight push on the cat to the end card
+      const catY = 4.02 + 0.012 * Math.sin(f * 0.1);
+      if (f < 1813) { catCard.visible = true; catCard.position.set(1.25, catY, 0.22); catCard.scale.setScalar(1.05); billboard(catCard); }
+      else { catOpen.visible = true; catOpen.position.set(1.25, catY, 0.22); catOpen.scale.setScalar(1.05); billboard(catOpen); }
+      const [cp, cl] = camEval([[1807, [1.4, 3.85, 3.2], [1.25, 3.85, 0]], [1852, [1.35, 3.8, 2.75], [1.25, 3.85, 0]]], f); // slight push on the cat to the end card
       finishCam(f, cp, cl, 0.5);
     }
   }
@@ -2009,6 +2220,22 @@ function update(f) {
   // round-15: sun intensity is RESTORED every frame from the season state — round 14's
   // shot-10 dimming (sun.intensity = 1.1) leaked into shots 11-13 and never recovered.
   sun.intensity = (seasonName === 'autumn' ? 2.1 : 3.1) * ((f >= 1347 && f < 1480) ? 0.52 : 1);
+  /* ---- ROUND 17 QUALITY DRIVER: lamps, rays, mist — set from the frame's season
+     state every frame (chunk-seek safe, like the sun restore above) ---- */
+  const lampK = (f >= 1347 && f < 1480) ? 1.0 : (seasonName === 'autumn' ? 0.82 : 0.30); // shot 10's dark grade burns the lamp at full; grey autumn strong; bright summer just a warm glint
+  for (const L of [blue, red]) { const lp = L.lamp; if (!lp) continue;
+    lp.lensM.emissiveIntensity = 0.35 + 2.6 * lampK;
+    lp.halo.material.opacity = lampK * (0.34 + 0.045 * Math.sin(f * 0.9 + L.group.position.x * 1.7)); // a living flicker, not a static sticker
+    lp.spot.intensity = 55 * lampK;
+    lp.pool.material.opacity = 0.17 * lampK;
+    lp.cone.material.opacity = 0.055 * lampK; }
+  const rayStr = f < 604 ? 1 : (f < 733 ? 0.30 : 0); // summer shafts; a faint breath through the autumn aerial; gone in the storm light
+  for (const r of rays) { r.m.visible = rayStr > 0;
+    if (r.m.visible) { r.m.material.opacity = r.base * rayStr * (0.72 + 0.28 * Math.sin(f * 0.045 + r.ph));
+      r.m.quaternion.copy(r.q0).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.035 * Math.sin(f * 0.03 + r.ph * 2.0))); } } // slow roll sway — the light breathes through the canopy
+  const mistOn = seasonName === 'autumn';
+  for (const ms of mists) { ms.s.visible = mistOn;
+    if (mistOn) { ms.s.material.opacity = ms.base * (0.8 + 0.2 * Math.sin(f * 0.011 + ms.ph)); ms.s.position.x = ms.x0 + 1.3 * Math.sin(f * 0.004 + ms.ph); } } // the valley mist drifts, slowly
   if (ENG.grp.visible) billboard(ENG.grp);
 }
 window.renderFrame = f => { update(Math.max(0, Math.min(TOTAL - 1, f | 0))); renderer.clear(); renderer.render(scene, camera); renderer.clearDepth(); renderer.render(oScene, oCam); };
