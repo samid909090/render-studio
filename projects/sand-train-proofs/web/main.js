@@ -74,7 +74,7 @@
 // every shot is a keyframed/following track finished through finishCam()
 // (continuous drift + camGuard, which pushes the camera out of both locos'
 // boiler/cab volumes; round 14 froze 6 cameras and put shot 10's inside the
-// blue boiler). (2) NECK/BODY: driveHead() drives the L1 rig's real neck
+// blue boiler). (2) NECK/BODY: driveHead() drives the rig's real neck
 // joint (turn/nod/tilt + face parallax) on voice beats, with spine leans and
 // ride vibration under it. (3) VEGETATION: 460 blade-textured grass tufts per
 // crossed half with per-instance colour + wind sway, detail-2 leaf-cluster
@@ -85,6 +85,18 @@
 // (was f716), Subscribe pill from f1810, shot 4 restructured to the
 // reference's four beats (cat / tender X-ray / race / "never answers" cab
 // close), and shot 10's sun dimming no longer leaks into shots 11-13.
+//
+// ROUND 18 — THE GOVERNING RULE (Abid, main-chat order; supersedes round 14's
+// character choice): VOICE = the reference's own audio (unchanged); HOOK +
+// TIMING + CAMERA = the reference's (BREAKDOWN.md; rounds 15-17 stand);
+// STYLE + MATERIAL = OUR OWN coded line's — and THE CHARACTER IS THE
+// FOZISCRIBE-KIT CHARACTER again (the rounds 12-13 port, recovered from the
+// round-13 code): ball head + bean body + ink hulls + toon ramp + swapping
+// face decal, built on the film's SK landmarks so every round 15-17 driver
+// (cameras, neck beats, speech/laugh mouths, physics) drives it unchanged.
+// The loco palette was verified byte-identical to rounds 12-13 (our line's
+// own teal #2e7ea6 / red #a8232a — round 17 only raised texture resolution),
+// so the reference-copied element was the character, and that is what changed.
 import * as THREE from './lib/three.module.js';
 
 const W = 720, H = 1280, FPS = 30, TOTAL = 1853;
@@ -864,478 +876,429 @@ const mists = [];
 // ROUND 8: dust motes DELETED — the additive points hanging in the air were the floating
 // glowing dots that made every frame read as a blurred painting (Abid's verdict).
 
-// ---- CHARACTERS — ROUND 14: THE "FINAL 2" CHARACTER (Abid's order: "final 2 me jo
-// character hai wo sab ho"). The L1 kit character system from the Tree full film —
-// located in ~/workspace/tree-demo/fullfilm/head.txt, verified byte-identical to the
-// character section of the uploaded final-film bundle (bundle_full, run "full3").
-// Ported VERBATIM below (SK skeleton, LOOKS/SHAPES, head/hat/eyes/brows/mouth/acc/
-// cheek/body/limb/hand/foot painters, buildL1Char assembly, 2-bone IK l1SolveArm) —
-// the same proportions (big round pale head, sack body, stick limbs), the same
-// face-swap expression method, the same alive posing (grip solves, walk, yaw-to-
-// camera). Costume extensions in the kit's own idiom: engineer = pinstripe
-// overalls (pin flag in l1BodyTex) + cap + goggles/neckerchief prop planes; rival =
-// 'tallcap' hat branch + scaled handlebar (stache flag) + gold uniform buttons
-// (btnCol/noTie flags); kitchen kid = 'strands' hair + striped-sock shins.
-// The rounds 12-13 foziscribe port is REPLACED. Motion: the round-11 reference
-// spec (held pour from f0 + gentle bob; rival's held grin + ~1 Hz bob).
+// ---- CHARACTERS — ROUND 18: THE GOVERNING RULE (Abid, main-chat order; it
+// SUPERSEDES the round-14 character choice). VOICE = the reference's own audio
+// (unchanged). HOOK + TIMING + CAMERA = the reference's, exactly as in
+// build/BREAKDOWN.md (the rounds 15-17 camera rig, beat map and Quality look
+// all stay). STYLE + MATERIAL = OUR OWN — the look is NOT copied from the
+// reference. THE CHARACTER = OUR foziscribe-kit character system (the rounds
+// 12-13 port, recovered from the round-13 code): real 3D ball head + bean
+// body + stick limbs, inverted-hull ink, 3-step toon ramp, canvas face decal
+// whose faces SWAP through a blink. The round 14-17 "final 2" (L1) character
+// is REPLACED WHOLE — engineer, rival, the seated second engineer and the
+// kitchen kid are all kit builds now (the cat was never part of either
+// character system and stays exactly as it was). The kit rig is built in the
+// film's established inner landmark space (SK below: feet at grp-local 0,
+// hips at 0.395, shoulders at (±0.135, 0.375), head centre at 1.09 x S), so
+// every round 15-17 driver — camGuard cameras, driveHead neck beats,
+// seatRival, the sack-grip and lever solves, the speech/laugh layers — drives
+// the kit rig unchanged. Costumes stay ours: engineer navy cap with the
+// goggles ON its brown band (round-13 fix) + mustard neckerchief proud of
+// the bean + pinstripe overalls; rival tall black flat-top cap with red band
+// and gold buckle (round-13 solid crown) + red uniform + handlebar; kid
+// strands hair + striped-sock shins.
 function partTex(w, h, draw) { return textTex(w, h, (g) => { g.clearRect(0, 0, w, h); draw(g); }); }
 function mesh(geo, mat, x = 0, y = 0, z = 0, parent) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; if (parent) parent.add(m); return m; }
 const MAX_ANISO = 8;
-const L1_INK = '#241726', L1_FACE = '#fdf9f6', L1_LIMB = '#3a2a2c', L1_SHADE = '#cfc3d6';
+/* ---- the landmark skeleton (SK): the film's established inner space ----
+   Every round 15-17 driver is written against these numbers (shoulder
+   pivots for the arm solve, neck/head stack for driveHead + seatRival,
+   hip height for the leg swing), so the kit rig is built ON them. */
 const SK = {T: 0.18, S: 0.18, FH: 0.035, HX: 0.06, NECK: 0.49, HC: 0.205, SX: 0.135, SY: 0.375, UA: 0.215, FA: 0.2, RX: 0.258, RY: 0.252, TOP: 0.56, BOT: 0.075};
-const L1_OUT = 0.0135, L1_LIMB_INK = 0.0105;
-const L1_LOOKS = {
-  engineer: {skin: '#f2d6bd', hair: '#2a1f1a', hairStyle: 'part', hat: 'cap', hatCol: '#2b4a73', outfit: 'overalls', main: '#f0e6d2', second: '#3a6ea8', accent: '#d9a441', bigArms: false, mustache: false, pin: true, wide: 1.0, shoe: '#241a14'},
-  rival:    {skin: '#f2d6bd', hair: '#17110d', hairStyle: 'part', hat: 'tallcap', hatCol: '#191b20', hatBand: '#b3232e', outfit: 'vest', main: '#a8232a', second: '#a8232a', accent: '#d9a441', pants: '#7c1620', bigArms: false, mustache: true, stache: 1.5, btnCol: '#e8a91c', noTie: true, wide: 1.12, shoe: '#1c1420'},
-  kid:      {skin: '#f0d2b6', hair: '#3a2415', hairStyle: 'strands', hat: null, outfit: 'vest', main: '#2f7d7a', second: '#f4ead6', accent: '#d0532f', pants: '#d0532f', bigArms: false, mustache: false, wide: 0.92, shoe: '#b03030'},
-};
-const L1_SHAPES = {
-  engineer: {w: 1.02, h: 0.98, jaw: 0.10, sq: 2.4, sk: 0.02, lean: 0.0, tilt: -0.10},
-  rival:    {w: 1.08, h: 0.97, jaw: 0.14, sq: 2.45, sk: 0.02, lean: 0.0, tilt: -0.05},
-  kid:      {w: 0.95, h: 1.0, jaw: -0.02, sq: 2.3, sk: 0.03, lean: -0.02, tilt: -0.15},
-};
-const L1_EXPR = {neutral: {e: 'lid', b: 'flat', m: 'line'}, happy: {e: 'happy', b: 'up', m: 'smile'}, determined: {e: 'lid', b: 'angry', m: 'line'}, shock: {e: 'wide', b: 'up', m: 'gasp'}, startled: {e: 'wide', b: 'up', m: 'line'}};
-const _l1cl = (x, a, b) => Math.min(b, Math.max(a, x));
-/* rig.tsx ik(): 2-bone IK, returns [upper rotation, elbow rotation] */
-function l1ik(tx, ty, sx, sy, L1, L2, bend) {
-  const dx = tx - sx, dy = ty - sy, d = _l1cl(Math.hypot(dx, dy), Math.abs(L1 - L2) + 1e-3, L1 + L2 - 1e-3);
+const _kitCl = (x, a, b) => Math.min(b, Math.max(a, x));
+/* 2-bone IK, returns [upper rotation, elbow rotation] (the solve the film's
+   grip/lever/windmill beats were tuned with — shared math, kept) */
+function kitIk(tx, ty, sx, sy, L1, L2, bend) {
+  const dx = tx - sx, dy = ty - sy, d = _kitCl(Math.hypot(dx, dy), Math.abs(L1 - L2) + 1e-3, L1 + L2 - 1e-3);
   const base = Math.atan2(dx, -dy);
-  const A = Math.acos(_l1cl((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
-  const B = Math.acos(_l1cl((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+  const A = Math.acos(_kitCl((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+  const B = Math.acos(_kitCl((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
   return [base + bend * A, -bend * (Math.PI - B)];
 }
-/* charparts brush(): filled tapered stroke along a quadratic curve */
-function l1brush(g, p0, c, p1, w0, wm, w1, col = L1_INK) {
-  const N = 18, L = [], R = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), d = t * t;
-    const x = a * p0[0] + b * c[0] + d * p1[0], y = a * p0[1] + b * c[1] + d * p1[1];
-    const tx = 2 * (1 - t) * (c[0] - p0[0]) + 2 * t * (p1[0] - c[0]), ty = 2 * (1 - t) * (c[1] - p0[1]) + 2 * t * (p1[1] - c[1]), n = Math.hypot(tx, ty) || 1;
-    const tp = t < 0.42 ? t / 0.42 * 0.5 : 0.5 + (t - 0.42) / 0.58 * 0.5;
-    const w = (tp < 0.5 ? w0 + (wm - w0) * Math.sin(Math.PI * tp) : w1 + (wm - w1) * Math.sin(Math.PI * tp)) / 2;
-    L.push([x - (ty / n) * w, y + (tx / n) * w]); R.push([x + (ty / n) * w, y - (tx / n) * w]);
-  }
-  g.beginPath(); g.moveTo(L[0][0], L[0][1]); for (const p of L.slice(1)) g.lineTo(p[0], p[1]); for (const p of R.reverse()) g.lineTo(p[0], p[1]); g.closePath(); g.fillStyle = col; g.fill();
-  if (w0 > 0.004) { g.beginPath(); g.arc(p0[0], p0[1], w0 / 2, 0, 7); g.fill(); }
-  if (w1 > 0.004) { g.beginPath(); g.arc(p1[0], p1[1], w1 / 2, 0, 7); g.fill(); }
-}
-const _l1cache = new Map();
-function l1mk(key, w, h, ax, ay, ppm, draw) {
-  if (_l1cache.has(key)) return _l1cache.get(key);
-  const c = document.createElement('canvas'); c.width = Math.ceil(w * ppm); c.height = Math.ceil(h * ppm);
-  const g = c.getContext('2d'); g.lineJoin = 'round'; g.lineCap = 'round';
-  g.translate(ax * ppm, ay * ppm); g.scale(ppm, ppm); draw(g);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = MAX_ANISO;
-  const p = {key, tex, w, h, ax, ay}; _l1cache.set(key, p); return p;
-}
-function l1poly(g, pts) { g.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); }
-function l1ell(g, x, y, rx, ry, rot = 0) { g.ellipse(x, y, Math.max(rx, 1e-4), Math.max(ry, 1e-4), rot, 0, Math.PI * 2); }
-function l1InkStroke(g, w = L1_OUT) { g.lineWidth = w; g.strokeStyle = L1_INK; g.stroke(); }
-function l1FillInk(g, col, w = L1_OUT) { g.fillStyle = col; g.fill(); l1InkStroke(g, w); }
-function l1InkUnder(g, pathFn, k = 1) { g.save(); g.translate(0.0025 * k, 0.0035 * k); g.beginPath(); pathFn(); g.lineWidth = L1_OUT * 0.6; g.strokeStyle = L1_INK; g.stroke(); g.fillStyle = L1_INK; g.fill(); g.restore(); }
-function l1CelBand(g, pathFn, dx, dy, col = L1_SHADE) {
-  g.save(); g.beginPath(); pathFn(); g.clip(); g.globalCompositeOperation = 'multiply';
-  g.beginPath(); pathFn(); g.translate(dx, dy); pathFn(); g.translate(-dx, -dy);
-  g.fillStyle = col; g.fill('evenodd'); g.restore();
-}
-/* headPts() front view: superellipse ball with jaw widening + shear */
-function l1HeadPts(who, rx, ry) {
-  const S = L1_SHAPES[who], out = [], n = S.sq, N = 72, sk = S.sk;
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    let x = Math.sign(c) * Math.pow(Math.abs(c), 2 / n), y = Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
-    x *= rx * S.w * (1 + S.jaw * y); y *= ry * S.h; x += sk * rx * (y / ry);
-    out.push([x, y]);
-  }
-  return out;
-}
-function l1HeadTex(who) {
-  const L = L1_LOOKS[who], rx = SK.RX, ry = SK.RY;
-  return l1mk(`head:${who}:front`, rx * 2.8, ry * 3.0, rx * 1.4, ry * 1.6, 1150, (g) => {
-    const hp = l1HeadPts(who, rx, ry), P = () => l1poly(g, hp);
-    l1InkUnder(g, P);
-    g.beginPath(); P(); g.fillStyle = L1_FACE; g.fill();
-    l1CelBand(g, P, 0.03, -0.035, '#ebe7ee');
-    g.beginPath(); P(); l1InkStroke(g);
-    /* hairFront (part/slick, under a hat): off-centre parting, swooped fringe, pointed sideburns */
-    const hi = L.hairStyle === 'slick' ? 0.08 : 0.24, k = 1.03;
-    const H = () => {
-      g.moveTo(-rx * 1.0, ry * (0.06 - hi)); g.lineTo(-rx * k, -ry * 0.08); g.ellipse(0, -ry * 0.08, rx * k, ry * k, 0, Math.PI, Math.PI * 2);
-      g.lineTo(rx * 0.99, ry * (0.04 - hi)); g.quadraticCurveTo(rx * 0.9, -ry * (0.2 + hi), rx * 0.8, -ry * (0.36 + hi));
-      g.quadraticCurveTo(rx * 0.35, -ry * (0.34 + hi), -rx * 0.14, -ry * (0.6 + hi));
-      g.lineTo(-rx * 0.3, -ry * (0.76 + hi));
-      g.quadraticCurveTo(-rx * 0.4, -ry * (0.6 + hi), -rx * 0.52, -ry * (0.47 + hi));
-      g.quadraticCurveTo(-rx * 0.66, -ry * (0.62 + hi), -rx * 0.84, -ry * (0.5 + hi));
-      g.quadraticCurveTo(-rx * 0.92, -ry * (0.25 + hi), -rx * 1.0, ry * (0.06 - hi));
-      g.closePath();
-    };
-    if (L.hairStyle === 'strands') { /* KID (sand-train shot 9): three bare strands, no fringe */
-      g.lineWidth = 0.010; g.strokeStyle = L.hair; g.lineCap = 'round';
-      for (const sx of [-0.085, 0, 0.085]) { g.beginPath(); g.moveTo(sx, -ry * 0.86); g.quadraticCurveTo(sx * 1.8, -ry * 1.14, sx * 2.2, -ry * 0.92); g.stroke(); }
-    } else {
-    g.beginPath(); H(); g.fillStyle = L.hair; g.fill();
-    l1CelBand(g, H, 0.03, 0.02, '#c9bccc');
-    g.beginPath(); H(); l1InkStroke(g);
-    g.lineWidth = 0.0055; g.strokeStyle = 'rgba(36,23,38,.55)';
-    l1brush(g, [-rx * 0.26, -ry * 0.86], [rx * 0.25, -ry * 0.82], [rx * 0.62, -ry * 0.48], 0.002, 0.009, 0.001, 'rgba(36,23,38,.55)');
-    l1brush(g, [-rx * 0.05, -ry * 1.0], [rx * 0.5, -ry * 0.92], [rx * 0.86, -ry * 0.55], 0.002, 0.007, 0.001, 'rgba(36,23,38,.55)');
-    }
-  });
-}
-function l1EyesTex(kind) {
-  return l1mk(`eyes:${kind}:0`, 0.32, 0.16, 0.16, 0.08, 1300, (g) => {
-    for (const s of [-1, 1]) {
-      const x = s * 0.075;
-      if (kind === 'happy') { l1brush(g, [x - 0.026, 0.0075], [x, -0.0315], [x + 0.026, 0.0075], 0.004, 0.013, 0.004); continue; }
-      if (kind === 'wide') { /* shocked: tall white oval, pupil riding high (gaze up) */
-        g.beginPath(); l1ell(g, x, 0.006, 0.029, 0.041); g.fillStyle = '#ffffff'; g.fill(); l1InkStroke(g, 0.0085);
-        g.beginPath(); l1ell(g, x, -0.011, 0.013, 0.0165); g.fillStyle = L1_INK; g.fill();
-        g.beginPath(); l1ell(g, x - 0.004, -0.017, 0.0045, 0.0055); g.fillStyle = '#ffffff'; g.fill();
-        continue; }
-      /* 'lid' — RC deadpan: tall black oval under a flat lid bar */
-      g.save(); g.beginPath(); g.moveTo(x - 0.05, -0.006 + s * 0.002); g.lineTo(x + 0.05, -0.006 - s * 0.002); g.lineTo(x + 0.05, 0.06); g.lineTo(x - 0.05, 0.06); g.closePath(); g.clip();
-      g.beginPath(); l1ell(g, x, 0.004, 0.0205, 0.03); g.fillStyle = L1_INK; g.fill(); g.restore();
-      l1brush(g, [x - s * 0.031, -0.0075], [x, -0.0075], [x + s * 0.031, -0.0055], 0.009, 0.0095, 0.004);
-    }
-  });
-}
-function l1BrowsTex(kind) {
-  return l1mk(`brows3:${kind}`, 0.36, 0.15, 0.18, 0.075, 1300, (g) => {
-    for (const s of [-1, 1]) {
-      const i = s * 0.022, o = s * 0.134, W0 = 0.029, WM = 0.026, W1 = 0.011;
-      const b = (y0, cy, y1, w0 = W0) => l1brush(g, [i, y0], [(i + o) / 2, cy], [o, y1], w0, WM, W1);
-      if (kind === 'flat') b(0.01, -0.004, -0.004);
-      else if (kind === 'up') b(0.002, -0.026, -0.002);
-      else if (kind === 'angry') b(0.022, 0.002, -0.014, 0.028);
-    }
-  });
-}
-function l1MouthTex(kind) {
-  return l1mk(`mouth2:${kind}:M`, 0.28, 0.2, 0.14, 0.08, 1300, (g) => {
-    if (kind === 'smile') l1brush(g, [-0.03, -0.002], [0.0, 0.024], [0.036, -0.016], 0.004, 0.0115, 0.005);
-    else if (kind === 'gasp') { /* shocked open mouth: dark oval + tongue */
-      g.beginPath(); l1ell(g, 0.004, 0.014, 0.0195, 0.029); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.009);
-      g.save(); g.beginPath(); l1ell(g, 0.004, 0.014, 0.0195, 0.029); g.clip();
-      g.beginPath(); l1ell(g, 0.004, 0.040, 0.0155, 0.011); g.fillStyle = '#c25a5a'; g.fill(); g.restore();
-      g.beginPath(); l1ell(g, 0.004, 0.014, 0.0195, 0.029); l1InkStroke(g, 0.009);
-    }
-    /* ROUND 17 — SPEAKING + LAUGHING mouths (Abid: "bolna, hasna — most important").
-       talk1/2/3 are the syllable flap in three apertures; 'laugh' is the wide
-       open grin (teeth band on top, tongue low) the rival throws his head back with. */
-    else if (kind === 'talk1') { g.beginPath(); l1ell(g, 0.004, 0.012, 0.0115, 0.0135); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.0085); }
-    else if (kind === 'talk2') { g.beginPath(); l1ell(g, 0.004, 0.015, 0.0165, 0.024); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.0085);
-      g.save(); g.beginPath(); l1ell(g, 0.004, 0.015, 0.0165, 0.024); g.clip(); g.beginPath(); l1ell(g, 0.004, 0.034, 0.0125, 0.009); g.fillStyle = '#c25a5a'; g.fill(); g.restore(); }
-    else if (kind === 'talk3') { g.beginPath(); l1ell(g, 0.004, 0.017, 0.0215, 0.032); g.fillStyle = '#59222d'; g.fill(); l1InkStroke(g, 0.009);
-      g.save(); g.beginPath(); l1ell(g, 0.004, 0.017, 0.0215, 0.032); g.clip(); g.beginPath(); l1ell(g, 0.004, 0.042, 0.0165, 0.012); g.fillStyle = '#c25a5a'; g.fill(); g.restore();
-      g.beginPath(); l1ell(g, 0.004, 0.017, 0.0215, 0.032); l1InkStroke(g, 0.009); }
-    else if (kind === 'laugh') { /* wide open grin: dark-red mouth stretched corner to corner, teeth band, tongue */
-      const P = () => { g.moveTo(-0.052, -0.006); g.quadraticCurveTo(0, 0.016, 0.054, -0.008); g.quadraticCurveTo(0.040, 0.040, 0.004, 0.042); g.quadraticCurveTo(-0.038, 0.040, -0.052, -0.006); g.closePath(); };
-      g.beginPath(); P(); g.fillStyle = '#59222d'; g.fill();
-      g.save(); g.beginPath(); P(); g.clip();
-      g.fillStyle = '#fdf6ec'; g.fillRect(-0.056, -0.012, 0.114, 0.016); // teeth band
-      g.strokeStyle = 'rgba(36,23,38,0.5)'; g.lineWidth = 0.0035; for (const tx of [-0.026, 0.002, 0.030]) { g.beginPath(); g.moveTo(tx, -0.011); g.lineTo(tx, 0.003); g.stroke(); }
-      g.beginPath(); l1ell(g, 0.002, 0.040, 0.026, 0.011); g.fillStyle = '#c25a5a'; g.fill(); g.restore();
-      g.beginPath(); P(); l1InkStroke(g, 0.009);
-    }
-    else l1brush(g, [-0.024, 0.005], [0.004, 0.008], [0.03, -0.005], 0.004, 0.0105, 0.005);   /* 'line' */
-  });
-}
-function l1AccTex(who) {
-  const L = L1_LOOKS[who];
-  return l1mk(`acc2:${who}`, 0.44, 0.32, 0.22, 0.16, 1200, (g) => {
-    if (L.mustache) { const SS = L.stache ?? 1; g.save(); g.translate(0, 0.05); g.scale(SS, SS); g.translate(0, -0.05);
-      const P = () => { g.moveTo(0, 0.045); g.bezierCurveTo(-0.02, 0.03, -0.065, 0.03, -0.07, 0.065); g.quadraticCurveTo(-0.035, 0.062, 0, 0.07); g.quadraticCurveTo(0.035, 0.062, 0.07, 0.065); g.bezierCurveTo(0.065, 0.03, 0.02, 0.03, 0, 0.045); g.closePath(); };
-      g.beginPath(); P(); l1FillInk(g, L.hair, 0.007);
-      /* DET3: strand texture — the flat fill read as a pasted blob */
-      g.lineWidth = 0.0032; g.strokeStyle = 'rgba(0,0,0,0.38)';
-      for (const sx of [-0.046, -0.022, 0.022, 0.046]) { g.beginPath(); g.moveTo(sx, 0.040); g.quadraticCurveTo(sx * 1.25, 0.052, sx * 1.45, 0.064); g.stroke(); }
-      g.strokeStyle = 'rgba(255,255,255,0.20)';
-      for (const sx of [-0.030, 0.030]) { g.beginPath(); g.moveTo(sx, 0.037); g.quadraticCurveTo(sx * 1.2, 0.047, sx * 1.38, 0.056); g.stroke(); }
-      g.restore();
-    }
-  });
-}
-function l1CheekTex(amp) {
-  const q = Math.round(Math.min(1.8, Math.max(0, amp)) * 20) / 20, q1 = Math.min(q, 1), qx = Math.max(0, q - 1);
-  return l1mk(`accCheek:${q.toFixed(2)}`, 0.44, 0.32, 0.22, 0.16, 1200, (g) => {
-    for (const s of [-1, 1]) {
-      const cx = s * (0.128 + 0.006 * qx), cy = 0.060 - 0.016 * q1 - 0.007 * qx;
-      const rx = 0.028 + 0.017 * q1 + 0.015 * qx, ry = 0.016 + 0.012 * q1 + 0.011 * qx;
-      g.save(); g.translate(cx, cy); g.scale(1, ry / rx);
-      const gr = g.createRadialGradient(0, 0, 0.5, 0, 0, rx);
-      gr.addColorStop(0, `rgba(228,104,92,${0.10 + 0.30 * q1 + 0.09 * qx})`); gr.addColorStop(0.62, `rgba(230,116,100,${0.06 + 0.17 * q1 + 0.05 * qx})`); gr.addColorStop(1, 'rgba(230,116,100,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, rx, 0, 7); g.fill(); g.restore();
-    }
-  });
-}
-function l1HatTex(who) {
-  const L = L1_LOOKS[who]; if (!L.hat) return null;
-  const rx = SK.RX, ry = SK.RY, col = L.hatCol, band = L.hatBand ?? L1_INK, by0 = -ry * 0.58, tilt = L1_SHAPES[who].tilt;
-  return l1mk(`hat:${who}:front`, rx * 3.2, ry * 2.6, rx * 1.6, ry * 1.85, 1100, (g) => {
-    const by = L.hat === 'cap' ? by0 + 0.01 : by0;
-    g.translate(0, by); g.rotate(tilt); g.translate(0, -by);
-    if (L.hat === 'cap') {
-      const C = () => { g.moveTo(-rx * 1.08, by + 0.02); g.bezierCurveTo(-rx * 1.24, by - 0.17, rx * 1.1, by - 0.21, rx * 1.14, by - 0.0); g.quadraticCurveTo(0, by + 0.05, -rx * 1.08, by + 0.02); g.closePath(); };
-      l1InkUnder(g, C, 0.6);
-      g.beginPath(); C(); g.fillStyle = col; g.fill(); l1CelBand(g, C, 0.04, 0.02, '#c8bccf');
-      g.save(); g.beginPath(); C(); g.clip(); g.lineWidth = 0.004; g.strokeStyle = 'rgba(36,23,38,.35)';
-      for (const a of [-0.6, -0.2, 0.2, 0.6]) { g.beginPath(); g.moveTo(0, by - 0.13); g.lineTo(a * rx * 1.4, by + 0.03); g.stroke(); }
-      /* DET3: dashed stitch row following the dome, like a real sewn cap */
-      g.setLineDash([0.011, 0.009]); g.lineWidth = 0.0032; g.strokeStyle = 'rgba(36,23,38,.5)';
-      g.beginPath(); g.moveTo(-rx * 0.98, by - 0.008); g.quadraticCurveTo(0, by - 0.052, rx * 1.04, by - 0.010); g.stroke(); g.setLineDash([]); g.restore();
-      g.beginPath(); C(); l1InkStroke(g);
-      g.beginPath(); g.arc(0, by - 0.13, 0.016, 0, 7); l1FillInk(g, col, 0.006);
-      g.beginPath(); g.moveTo(-rx * 0.8, by + 0.02); g.quadraticCurveTo(0, by - 0.005, rx * 0.8, by + 0.02); g.lineTo(rx * 0.66, by + 0.06); g.quadraticCurveTo(0, by + 0.09, -rx * 0.66, by + 0.06); g.closePath(); l1FillInk(g, col);
-    } else if (L.hat === 'tallcap') { /* RIVAL: tall black flat-top cap, red band + gold buckle at its base */
-      const CH = 0.30;
-      const C = () => { g.moveTo(-rx * 0.88, by + 0.02); g.lineTo(-rx * 0.80, by - CH); g.lineTo(rx * 0.80, by - CH); g.lineTo(rx * 0.88, by + 0.02); g.closePath(); };
-      l1InkUnder(g, C, 0.6);
-      g.beginPath(); C(); g.fillStyle = col; g.fill();
-      g.save(); g.beginPath(); C(); g.clip(); g.fillStyle = band; g.fillRect(-rx, by - 0.058, rx * 2, 0.052);
-      g.fillStyle = '#e8a91c'; g.fillRect(-0.020, by - 0.054, 0.040, 0.044);
-      g.lineWidth = 0.004; g.strokeStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.moveTo(-rx * 0.5, by - CH + 0.02); g.lineTo(-rx * 0.52, by - 0.07); g.stroke(); g.restore();
-      g.beginPath(); C(); l1InkStroke(g);
-      g.beginPath(); l1ell(g, 0, by - CH, rx * 0.80, 0.024); l1FillInk(g, col);
-      g.beginPath(); g.moveTo(-rx * 0.62, by + 0.02); g.quadraticCurveTo(0, by + 0.075, rx * 0.62, by + 0.02); g.quadraticCurveTo(0, by + 0.038, -rx * 0.62, by + 0.02); g.closePath(); l1FillInk(g, col);
-    } else if (L.hat === 'boater') {
-      const lens = (half) => { g.beginPath(); g.moveTo(-rx * 1.34, by - 0.012); g.quadraticCurveTo(0, by - 0.032 * 1.9, rx * 1.34, by - 0.012); g.quadraticCurveTo(0, by + 0.032 * 2.1, -rx * 1.34, by - 0.012); g.closePath(); l1FillInk(g, col); };
-      lens(false);
-      const C = () => { g.moveTo(-rx * 0.74, by); g.lineTo(-rx * 0.66, by - 0.125); g.lineTo(rx * 0.66, by - 0.125); g.lineTo(rx * 0.74, by); g.closePath(); };
-      l1InkUnder(g, C, 0.6);
-      g.beginPath(); C(); g.fillStyle = col; g.fill();
-      g.save(); g.beginPath(); C(); g.clip(); g.fillStyle = band; g.fillRect(-rx, by - 0.062, rx * 2, 0.042);
-      g.lineWidth = 0.004; g.strokeStyle = 'rgba(122,59,34,.45)'; for (let x = -rx * 0.7; x < rx * 0.7; x += 0.02) { g.beginPath(); g.moveTo(x, by - 0.125); g.lineTo(x + 0.01, by - 0.062); g.stroke(); } g.restore();
-      g.beginPath(); C(); l1InkStroke(g);
-      g.beginPath(); l1ell(g, 0, by - 0.125, rx * 0.66, 0.026); l1FillInk(g, col);
-      lens(true);
-    }
-  });
-}
-/* sack silhouette (body) — port of sackPts/sackFor/bodyDims, front view */
-function l1SackPts(top, bot, S) {
-  const N = 48, h = bot - top, side = (sgn) => {
-    const pts = [];
-    for (let i = 0; i <= N; i++) {
-      const u = i / N; let w;
-      if (u < S.my) { const k = u / S.my; w = S.t + (S.m - S.t) * Math.sin(k * Math.PI / 2); }
-      else { const k = (u - S.my) / (1 - S.my); w = S.m + (S.b - S.m) * (1 - Math.cos(k * Math.PI / 2)); }
-      const rs = Math.min(S.us * h, w), rb = Math.min(S.ub * h, w);
-      if (u < S.us) w -= rs * (1 - Math.sqrt(Math.max(0, 1 - Math.pow(1 - u / S.us, 2))));
-      if (u > 1 - S.ub) w -= rb * (1 - Math.sqrt(Math.max(0, 1 - Math.pow((u - 1 + S.ub) / S.ub, 2))));
-      w = Math.max(0, w);
-      pts.push([sgn * w + S.lean * (1 - u), top + u * h]);
-    }
-    return pts;
-  };
-  const R = side(1), Lf = side(-1).reverse(), hem = [];
-  for (let i = 1; i < 8; i++) { const x = R[N][0] + (Lf[0][0] - R[N][0]) * (i / 8); hem.push([x, bot + S.hem * Math.sin(Math.PI * i / 8)]); }
-  return [...R, ...hem, ...Lf];
-}
-function l1BodyTex(who) {
-  const L = L1_LOOKS[who], wd = (L.wide ?? 1) * 0.84;
-  const wt = 0.36 * wd, wb = 0.41 * wd, top = -SK.TOP, bot = SK.BOT, W = Math.max(wt, wb) * 1.3 + 0.1, ln = L1_SHAPES[who].lean;
-  const sack = L.outfit === 'overalls'
-    ? {t: wt / 2 * 1.04, m: wb / 2 * 1.05, my: 0.45, b: wb / 2 * 0.9, us: 0.17, ub: 0.14, hem: 0.004, lean: ln, fr: 0, bk: 0}
-    : {t: wt / 2 * 0.98, m: wb / 2 * 1.02, my: 0.58, b: wb / 2 * 0.9, us: 0.26, ub: 0.16, hem: 0.004, lean: ln, fr: 0, bk: 0};
-  const pts = l1SackPts(top, bot, sack);
-  return l1mk(`body:${who}:front`, W, SK.TOP + SK.BOT + 0.1, W / 2, SK.TOP + 0.04, 900, (g) => {
-    const P = () => l1poly(g, pts);
-    l1InkUnder(g, P);
-    g.beginPath(); P(); g.fillStyle = L.main; g.fill();
-    g.save(); g.beginPath(); P(); g.clip();
-    const thin = 0.0075;
-    const lineP = (pp, w = thin, col = L1_INK) => { g.beginPath(); g.moveTo(pp[0][0], pp[0][1]); for (const p of pp.slice(1)) g.lineTo(p[0], p[1]); g.lineWidth = w; g.strokeStyle = col; g.stroke(); };
-    if (L.outfit === 'overalls') {
-      if (!L.pin) { for (let x = -0.3; x < 0.3; x += 0.06) lineP([[x, top], [x, 0]], 0.006, 'rgba(208,83,47,.22)');
-      for (let y = top; y < 0; y += 0.06) lineP([[-0.3, y], [0.3, y]], 0.006, 'rgba(208,83,47,.22)'); }
-      g.fillStyle = L.second; g.fillRect(-0.5, -0.17, 1, bot + 0.1 + 0.17); lineP([[-0.5, -0.17], [0.5, -0.17]]);
-      const strap = (x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.lineWidth = 0.05; g.strokeStyle = L1_INK; g.stroke(); g.lineWidth = 0.035; g.strokeStyle = L.second; g.stroke(); };
-      strap(-0.10, top + 0.19, -0.14, top + 0.0); strap(0.10, top + 0.19, 0.14, top + 0.0);
-      g.beginPath(); g.rect(-0.12, top + 0.17, 0.24, 0.23); l1FillInk(g, L.second, thin);
-      g.beginPath(); g.rect(-0.055, top + 0.23, 0.11, 0.08); g.setLineDash([0.008, 0.007]); g.lineWidth = 0.004; g.strokeStyle = '#e8c060'; g.stroke(); g.setLineDash([]);
-      for (const x of [-0.10, 0.10]) { g.beginPath(); g.arc(x, top + 0.19, 0.014, 0, 7); l1FillInk(g, L.accent, 0.005); }
-      if (L.pin) { /* ENGINEER: white pinstripes over the blue overall cloth (bib + legs) */
-        g.save(); g.beginPath(); g.rect(-0.5, -0.17, 1, bot + 0.27); g.rect(-0.12, top + 0.17, 0.24, 0.23); g.clip();
-        g.lineWidth = 0.0045; g.strokeStyle = 'rgba(255,255,255,0.55)';
-        for (let x = -0.3; x < 0.3; x += 0.028) { g.beginPath(); g.moveTo(x, top); g.lineTo(x, bot + 0.1); g.stroke(); } g.restore(); }
-      lineP([[0, -0.1], [0, bot]], 0.005, 'rgba(36,23,38,.45)');
-    } else { /* vest: cream shirt, mustard vest, bow tie, trousers */
-      g.fillStyle = L.second; g.fillRect(-0.5, top - 0.1, 1, 0.85);
-      g.fillStyle = L.pants; g.fillRect(-0.5, -0.075, 1, bot + 0.1 + 0.075); lineP([[-0.5, -0.075], [0.5, -0.075]]);
-      const V = () => { g.moveTo(-0.5, top + 0.06); g.lineTo(-0.07, top + 0.04); g.lineTo(0, top + 0.21); g.lineTo(0.07, top + 0.04); g.lineTo(0.5, top + 0.06); g.lineTo(0.5, -0.07); g.lineTo(0.05, -0.07); g.lineTo(0, -0.04); g.lineTo(-0.05, -0.07); g.lineTo(-0.5, -0.07); g.closePath(); };
-      g.beginPath(); V(); g.fillStyle = L.main; g.fill(); g.lineWidth = thin; g.strokeStyle = L1_INK; g.stroke();
-      g.save(); g.beginPath(); V(); g.clip(); for (let x = -0.3; x < 0.3; x += 0.022) lineP([[x, top], [x, 0]], 0.003, 'rgba(36,23,38,.12)'); g.restore();
-      /* DET3: fabric folds — soft vertical shading strokes so the vest
-         is cloth, not a flat card */
-      g.lineWidth = 0.007; g.strokeStyle = 'rgba(36,23,38,0.16)';
-      for (const fx of [-0.175, 0.175]) { g.beginPath(); g.moveTo(fx, top + 0.22); g.quadraticCurveTo(fx * 1.06, top + 0.34, fx * 0.94, -0.085); g.stroke(); }
-      g.lineWidth = 0.005; g.strokeStyle = 'rgba(255,255,255,0.13)';
-      for (const fx of [-0.145, 0.145]) { g.beginPath(); g.moveTo(fx, top + 0.24); g.quadraticCurveTo(fx * 1.05, top + 0.34, fx * 0.95, -0.085); g.stroke(); }
-      /* DET3: stitched pocket flaps on the vest front */
-      for (const px of [-0.128, 0.128]) {
-        g.beginPath(); g.rect(px - 0.046, -0.150, 0.092, 0.034); g.fillStyle = L.main; g.fill(); g.lineWidth = 0.005; g.strokeStyle = L1_INK; g.stroke();
-        g.beginPath(); g.rect(px - 0.038, -0.143, 0.076, 0.020); g.setLineDash([0.007, 0.006]); g.lineWidth = 0.0032; g.strokeStyle = 'rgba(36,23,38,.6)'; g.stroke(); g.setLineDash([]);
-      }
-      /* DET3: the sheriff wears his badge on his chest too (it was
-         only on the car doors) — gold star + shine dot */
-      if (who === 'sheriff') {
-        const bx2 = -0.128, by2 = top + 0.155;
-        g.beginPath();
-        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.011 : 0.027; const x = bx2 + Math.cos(a) * r, y = by2 + Math.sin(a) * r; i ? g.lineTo(x, y) : g.moveTo(x, y); }
-        g.closePath(); l1FillInk(g, '#c9a227', 0.0045);
-        g.beginPath(); g.arc(bx2, by2, 0.008, 0, 7); g.fillStyle = '#5a6b46'; g.fill();
-        g.beginPath(); g.arc(bx2 - 0.008, by2 - 0.010, 0.004, 0, 7); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fill();
-      }
-      for (const y of [top + 0.26, top + 0.33, top + 0.4]) { g.beginPath(); g.arc(0, y, 0.009, 0, 7); l1FillInk(g, L.btnCol ?? '#f4ead6', 0.004); }
-      if (!L.noTie) {
-      const bx = 0;
-      g.beginPath(); g.moveTo(bx, top + 0.045); g.lineTo(bx - 0.05, top + 0.02); g.lineTo(bx - 0.05, top + 0.075); g.closePath(); l1FillInk(g, L.accent, 0.006);
-      g.beginPath(); g.moveTo(bx, top + 0.045); g.lineTo(bx + 0.05, top + 0.02); g.lineTo(bx + 0.05, top + 0.075); g.closePath(); l1FillInk(g, L.accent, 0.006);
-      g.beginPath(); g.arc(bx, top + 0.047, 0.013, 0, 7); l1FillInk(g, L.accent, 0.005);
-      }
-      lineP([[-0.5, -0.06], [0.5, -0.06]], 0.016, '#5a3a24'); g.fillStyle = '#e8c060'; g.fillRect(-0.014, -0.069, 0.028, 0.018);
-      /* DET3: trouser crease lines + centre seam (pants were a flat block) */
-      lineP([[-0.085, -0.055], [-0.085, bot - 0.004]], 0.004, 'rgba(36,23,38,0.30)');
-      lineP([[0.085, -0.055], [0.085, bot - 0.004]], 0.004, 'rgba(36,23,38,0.30)');
-      lineP([[0, -0.055], [0, bot - 0.004]], 0.003, 'rgba(255,255,255,0.10)');
-    }
-    g.restore();
-    l1CelBand(g, P, 0.035, -0.02);
-    g.beginPath(); P(); l1InkStroke(g);
-  });
-}
-/* limbs: tapered sticks (dark) / big bare arms (FACE) — one canvas, ink grown under fill */
-const L1_LIMB_W = {leg: [0.032, 0.028], shin: [0.028, 0.023], arm: [0.027, 0.023], fore: [0.023, 0.019], bigU: [0.095, 0.08], bigF: [0.082, 0.062]};
-function l1LimbTex(kind, len, skinCol) {
-  const [w, w1] = L1_LIMB_W[kind], col = (kind === 'bigU' || kind === 'bigF') ? skinCol : L1_LIMB;
-  const Wd = w + 0.13, H = len + 0.08;
-  return l1mk(`limb:${kind}:${len.toFixed(3)}:${col}`, Wd, H, Wd / 2, 0.04, 900, (g) => {
-    const seg = (grow, ox, oy, c) => {
-      g.beginPath();
-      g.moveTo(-w / 2 - grow + ox, oy); g.lineTo(w / 2 + grow + ox, oy); g.lineTo(w1 / 2 + grow + ox, len + oy); g.lineTo(-w1 / 2 - grow + ox, len + oy); g.closePath();
-      g.fillStyle = c; g.fill();
-      g.beginPath(); g.arc(ox, oy, w / 2 + grow, 0, 7); g.fill();
-      g.beginPath(); g.arc(ox, len + oy, w1 / 2 + grow, 0, 7); g.fill();
-    };
-    seg(L1_LIMB_INK * 0.6, -L1_LIMB_INK * 0.38, L1_LIMB_INK * 0.6, L1_INK);
-    seg(L1_LIMB_INK * 0.58, L1_LIMB_INK * 0.38, -L1_LIMB_INK * 0.55, L1_INK);
-    seg(0, 0, 0, col);
-    if (kind === 'fore') { /* DET3: shirt cuff band at the wrist — the forearm was a bare stick running straight into the fist */
-      g.fillStyle = '#e8dfc8'; g.fillRect(-w1 / 2 - 0.003, len - 0.030, w1 + 0.006, 0.020);
-      g.fillStyle = L1_INK; g.fillRect(-w1 / 2 - 0.003, len - 0.0325, w1 + 0.006, 0.004); g.fillRect(-w1 / 2 - 0.003, len - 0.0125, w1 + 0.006, 0.004);
-    }
-    if (kind === 'bigU') { g.beginPath(); l1ell(g, 0.012, len * 0.45, 0.058, 0.08); g.fillStyle = col; g.fill();
-      g.save(); g.beginPath(); g.rect(-0.09, -0.05, 0.19, 0.115); g.clip(); seg(0.002, 0, 0, '#ece0c6');
-      g.beginPath(); g.moveTo(-w / 2 - 0.004, 0.055); g.quadraticCurveTo(0, 0.07, w / 2 + 0.004, 0.055); g.lineWidth = 0.008; g.strokeStyle = L1_INK; g.stroke(); g.restore(); }
-    if (kind === 'bigF') { g.beginPath(); l1ell(g, 0.006, len * 0.4, 0.048, 0.062); g.fillStyle = col; g.fill(); }
-  });
-}
-/* fist hand — kit grip hand: a ball fist centred on the grip point; finger-curl
-   grooves added so the wrap over a rim/bar reads at crop size */
-function l1HandTex(big, skinCol) {
-  const r = big ? 0.048 : 0.03, col = big ? skinCol : L1_LIMB, Wd = r * 3.4 + 0.04, H = r * 3.4 + 0.1;
-  return l1mk(`hand:fist:${big}:${col}`, Wd, H, Wd / 2, r * 1.7 + 0.02, 900, (g) => {
-    g.beginPath(); g.arc(-0.004, 0.014, r + L1_LIMB_INK * 0.6, 0, 7); g.fillStyle = L1_INK; g.fill();
-    g.beginPath(); g.arc(0.004, 0.002, r + L1_LIMB_INK * 0.58, 0, 7); g.fillStyle = L1_INK; g.fill();
-    g.beginPath(); g.arc(0, 0.008, r, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = big ? 0.011 : L1_LIMB_INK; g.strokeStyle = L1_INK; g.stroke();
-    g.lineWidth = 0.0055; g.strokeStyle = 'rgba(36,23,38,0.72)';
-    for (const dx of [-0.52, 0, 0.52]) { g.beginPath(); g.arc(dx * r, 0.008 + r * 0.18, r * 0.44, Math.PI * 0.12, Math.PI * 0.88); g.stroke(); }
-    g.beginPath(); g.arc(-r * 0.72, 0.008 - r * 0.3, r * 0.34, Math.PI * 0.9, Math.PI * 1.7); g.stroke();   /* thumb curl */
-    /* DET3: knuckle highlight so the fist reads as rounded fingers, not a ball */
-    g.lineWidth = 0.004; g.strokeStyle = 'rgba(255,255,255,0.28)';
-    g.beginPath(); g.arc(0, 0.008 - r * 0.12, r * 0.62, Math.PI * 1.15, Math.PI * 1.55); g.stroke();
-  });
-}
-function l1FootTex(col) {
-  return l1mk(`foot2:front:${col}:1`, 0.26, 0.12, 0.11, 0.05, 900, (g) => {
-    const ps = [[-0.024, -0.002], [0.024, -0.002], [0.044, 0.026], [0.03, 0.034], [-0.03, 0.034], [-0.044, 0.026]];
-    g.save(); g.translate(0.004, 0.006); g.beginPath(); l1poly(g, ps); g.fillStyle = L1_INK; g.fill(); g.restore();
-    g.beginPath(); l1poly(g, ps); l1FillInk(g, col, L1_LIMB_INK);
-    /* DET3: sole band + crossed laces — the shoe was a plain dark blob */
-    g.save(); g.beginPath(); l1poly(g, ps); g.clip();
-    g.fillStyle = 'rgba(18,10,8,0.88)'; g.fillRect(-0.05, 0.0245, 0.1, 0.013);
-    g.fillStyle = 'rgba(255,255,255,0.13)'; g.fillRect(-0.05, 0.0225, 0.1, 0.0022);
-    g.strokeStyle = 'rgba(244,234,214,0.8)'; g.lineWidth = 0.0038;
-    for (const ly of [0.001, 0.0095]) {
-      g.beginPath(); g.moveTo(-0.015, ly); g.lineTo(0.015, ly + 0.005); g.stroke();
-      g.beginPath(); g.moveTo(0.015, ly); g.lineTo(-0.015, ly + 0.005); g.stroke();
-    }
-    g.restore();
-    g.beginPath(); g.moveTo(0, -0.012); g.lineTo(0, 0.004); g.lineWidth = 0.025; g.strokeStyle = col; g.stroke();
-  });
-}
-/* ---- assembly (rig.tsx Character, front view) ---- */
-const _l1unit = new THREE.PlaneGeometry(1, 1);
-const _l1mats = new Map();
-function l1Mat(p, face) {
-  const k = p.key + (face ? ':F' : ':B');
-  if (!_l1mats.has(k)) { const m = new THREE.MeshBasicMaterial({map: p.tex, alphaTest: 0.5, side: THREE.DoubleSide, toneMapped: !face}); _l1mats.set(k, m); }
-  return _l1mats.get(k);
-}
-function l1Part(p, o = {}) {
-  const m = new THREE.Mesh(_l1unit, l1Mat(p, !!o.face));
-  m.position.set(p.w / 2 - p.ax + (o.x || 0), p.ay - p.h / 2 + (o.y || 0), o.z || 0);
-  m.scale.set(p.w, p.h, 1);
-  return m;
-}
-function l1Arm(big, skinCol, z) {
-  const ua = new THREE.Group();
-  ua.add(l1Part(l1LimbTex(big ? 'bigU' : 'arm', SK.UA, skinCol), {z}));
-  const fore = new THREE.Group(); fore.position.set(0, -SK.UA, 0); ua.add(fore);
-  fore.add(l1Part(l1LimbTex(big ? 'bigF' : 'fore', SK.FA, skinCol), {z: z + 0.001}));
-  const hand = new THREE.Group(); hand.position.set(0, -SK.FA, 0); fore.add(hand);
-  hand.add(l1Part(l1HandTex(big, skinCol), {z: z + 0.002}));
-  return {group: ua, fore, hand};
-}
-function l1Leg(L, s, lift, z, far) {
-  const th = new THREE.Group();
-  const thP = l1Part(l1LimbTex('leg', SK.T, L.skin), {z}); thP.scale.y *= (1 - lift); th.add(thP);
-  th.rotation.z = s * 0.16 * (lift > 0.5 ? 1 : 0.22);
-  const shin = new THREE.Group(); shin.position.set(0, -SK.T * (1 - lift), 0); th.add(shin);
-  shin.add(l1Part(l1LimbTex('shin', SK.S, L.skin), {z: z + 0.001}));
-  const foot = new THREE.Group(); foot.position.set(0, -SK.S, 0); shin.add(foot);
-  foot.add(l1Part(l1FootTex(L.shoe ?? '#2a1d1a'), {z: z + 0.002}));
-  return th;
-}
-/* solve one arm onto a target in the character (inner) frame — rig armIK/applyGrip core */
-function l1SolveArm(arm, s, tx, ty, bend = 1) {
-  const [a, b] = l1ik(s * tx, ty, SK.SX, SK.SY, SK.UA, SK.FA, bend);   /* rig solve(): ik always in canonical +SX frame; mirroring via s on tx + render rotation */
+/* solve one kit arm onto a target in the character (inner) frame */
+function kitSolveArm(arm, s, tx, ty, bend = 1) {
+  const [a, b] = kitIk(s * tx, ty, SK.SX, SK.SY, SK.UA, SK.FA, bend);   /* solve in canonical +SX frame; mirroring via s on tx + render rotation */
   arm.group.rotation.z = s * a; arm.fore.rotation.z = s * b; arm.hand.rotation.z = 0;
 }
-function buildL1Char(who, opts = {}) {
-  const L = L1_LOOKS[who], S = opts.S ?? 1.3, big = !!L.bigArms, ex = L1_EXPR[opts.expr ?? 'neutral'];
-  const seated = !!opts.seated, hipY = seated ? 0 : (SK.T + SK.S + SK.FH);
+// ---- the kit's material system (toon.ts + shapes.tsx, ported — rounds 12-13) ----
+const KIT_INK = 0x1d1a24; // the kit's ink (theme.ts INK '#1d1a24')
+let _toonGrad = null;
+function toonGradient() { // three-step light ramp gives the flat cartoon look
+  if (_toonGrad) return _toonGrad;
+  const data = new Uint8Array([90, 90, 90, 255, 180, 180, 180, 255, 255, 255, 255, 255]);
+  _toonGrad = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  _toonGrad.minFilter = THREE.NearestFilter; _toonGrad.magFilter = THREE.NearestFilter; _toonGrad.needsUpdate = true;
+  return _toonGrad;
+}
+function toonMat(opts) { return new THREE.MeshToonMaterial({ gradientMap: toonGradient(), ...opts }); }
+const skinM = toonMat({ color: 0xf4f1ea }); // the kit's SKIN.white
+const inkM = toonMat({ color: 0x23202b }); // dark stick-limb tone, kit finish
+const kitInkMat = new THREE.MeshBasicMaterial({ color: KIT_INK, side: THREE.BackSide });
+// the kit's Inked: the shape, plus a slightly bigger back-face copy in solid ink.
+// Fill casts the shadow; the hull never does. Returns the wrapping group.
+function inked(geo, mat, ink, parent, x = 0, y = 0, z = 0) {
+  const grp = new THREE.Group(); grp.position.set(x, y, z); if (parent) parent.add(grp);
+  const fill = new THREE.Mesh(geo, mat); fill.castShadow = true; grp.add(fill);
+  if (ink > 0) { geo.computeBoundingSphere(); const r = geo.boundingSphere.radius, k = 1 + ink / Math.max(r, 0.05);
+    const hull = new THREE.Mesh(geo, kitInkMat); hull.scale.setScalar(k); grp.add(hull); }
+  return grp;
+}
+// ---- the kit's FACE system (Face.tsx, ported): a face is drawn in 2D on a
+// 512 canvas and wrapped onto the front of the head like a sticker. Faces SWAP
+// (never morph) through a blink. Extensions for our cast, in the same idiom:
+// eyes 'sly', brows 'sly', mouth 'grinTeeth', and the handlebar moustache — the
+// features the round-11 spec measured on the rival, which the kit has no
+// stock version of. ROUND 18 extensions, same idiom again: the speech and
+// laugh mouths round 17 wrote for the old face planes ('gasp', 'talk1/2/3',
+// 'laugh') drawn as kit mouths, and a NUMERIC blush (e.blush 0..1) so the
+// film's cheek-amp beats (laugh flush, pleading) ride the decal.
+function drawKitFace(g, e, blink) {
+  const S = 512;
+  g.clearRect(0, 0, S, S);
+  g.strokeStyle = '#1d1a24'; g.fillStyle = '#1d1a24'; g.lineCap = 'round'; g.lineJoin = 'round';
+  const [lx, ly] = e.look ?? [0, 0];
+  const eyeY = 230, eyeX = [176, 336];
+  const eyes = blink >= 1 ? 'closed' : blink > 0 ? 'half' : e.eyes;
+  eyeX.forEach((x, i) => {
+    const side = i === 0 ? -1 : 1;
+    g.lineWidth = 14; g.beginPath();
+    switch (eyes) {
+      case 'open': case 'side':
+        g.ellipse(x + lx * 12, eyeY + ly * 10, 26, 34, 0, 0, Math.PI * 2); g.fill(); break;
+      case 'wide':
+        g.fillStyle = '#ffffff'; g.ellipse(x, eyeY, 44, 52, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+        g.fillStyle = '#1d1a24'; g.beginPath(); g.arc(x + lx * 14, eyeY + ly * 14, 13, 0, Math.PI * 2); g.fill(); break;
+      case 'happy':
+        g.arc(x, eyeY + 14, 30, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); break;
+      case 'half':
+        g.ellipse(x, eyeY + 10, 28, 16, 0, 0, Math.PI); g.fill();
+        g.beginPath(); g.moveTo(x - 34, eyeY + 8); g.lineTo(x + 34, eyeY + 8); g.stroke(); break;
+      case 'closed':
+        g.arc(x, eyeY - 6, 30, Math.PI * 0.15, Math.PI * 0.85); g.stroke(); break;
+      case 'angry':
+        g.moveTo(x - 30, eyeY - 16 + (side < 0 ? -10 : 10)); g.lineTo(x + 30, eyeY - 16 + (side < 0 ? 10 : -10));
+        g.lineTo(x + 18 * side, eyeY + 26); g.lineTo(x - 18 * side, eyeY + 26); g.closePath(); g.fill(); break;
+      case 'sad':
+        g.ellipse(x, eyeY + 8, 24, 28, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(x + 8, eyeY - 2, 8, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1d1a24'; break;
+      case 'dizzy': {
+        g.lineWidth = 9;
+        for (let a = 0; a < Math.PI * 5; a += 0.15) { const r = 3 + a * 2.6, px = x + Math.cos(a * side) * r, py = eyeY + Math.sin(a * side) * r; if (a === 0) g.moveTo(px, py); else g.lineTo(px, py); }
+        g.stroke(); break; }
+      case 'star': {
+        g.fillStyle = '#f4c430';
+        for (let k = 0; k < 10; k++) { const r = k % 2 === 0 ? 46 : 20, a = -Math.PI / 2 + (k * Math.PI) / 5, px = x + Math.cos(a) * r, py = eyeY + Math.sin(a) * r; if (k === 0) g.moveTo(px, py); else g.lineTo(px, py); }
+        g.closePath(); g.fill(); g.lineWidth = 8; g.stroke(); g.fillStyle = '#1d1a24'; break; }
+      case 'x':
+        g.moveTo(x - 26, eyeY - 26); g.lineTo(x + 26, eyeY + 26); g.moveTo(x + 26, eyeY - 26); g.lineTo(x - 26, eyeY + 26); g.stroke(); break;
+      case 'sly': // rival: lid line slanting down toward the nose, half-disc pupil under it, gaze from look
+        g.moveTo(x - 34, eyeY + (side < 0 ? -8 : 6)); g.lineTo(x + 34, eyeY + (side < 0 ? 6 : -8)); g.stroke();
+        g.beginPath(); g.ellipse(x + lx * 10, eyeY + 13, 24, 15, 0, 0, Math.PI); g.fill(); break;
+    }
+    const b = e.brows ?? 'flat';
+    if (b === 'sly') { // asymmetric scheming slashes (round-11 spec): viewer-left descends toward the centre, viewer-right raised
+      g.lineWidth = 15; g.beginPath();
+      if (side < 0) { g.moveTo(x - 42, eyeY - 84); g.lineTo(x + 38, eyeY - 64); } else { g.moveTo(x - 38, eyeY - 70); g.lineTo(x + 42, eyeY - 92); }
+      g.stroke();
+    } else if (b !== 'none') {
+      g.lineWidth = 13; g.beginPath();
+      const by = eyeY - 70;
+      const tilt = b === 'down' ? 16 : b === 'worried' ? -16 : 0;
+      const lift = b === 'up' ? -16 : b === 'raised1' && i === 1 ? -22 : 0;
+      g.moveTo(x - 32, by + lift - tilt * side * -1); g.lineTo(x + 32, by + lift + tilt * side * -1); g.stroke();
+    }
+  });
+  const mx = 256, my = 360;
+  g.lineWidth = 14; g.beginPath();
+  switch (e.mouth) {
+    case 'smile': g.arc(mx, my - 30, 50, Math.PI * 0.2, Math.PI * 0.8); g.stroke(); break;
+    case 'grin':
+      g.moveTo(mx - 62, my - 10); g.quadraticCurveTo(mx, my + 80, mx + 62, my - 10); g.closePath(); g.fill();
+      g.fillStyle = '#e86a6a'; g.beginPath(); g.ellipse(mx, my + 22, 26, 12, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1d1a24'; break;
+    case 'o': g.ellipse(mx, my + 6, 22, 30, 0, 0, Math.PI * 2); g.fill(); break;
+    case 'flat': g.moveTo(mx - 40, my); g.lineTo(mx + 40, my); g.stroke(); break;
+    case 'small': g.arc(mx, my - 18, 24, Math.PI * 0.25, Math.PI * 0.75); g.stroke(); break;
+    case 'frown': g.arc(mx, my + 40, 44, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); break;
+    case 'wavy':
+      g.moveTo(mx - 50, my);
+      for (let k = 1; k <= 4; k++) g.quadraticCurveTo(mx - 50 + k * 25 - 12.5, my + (k % 2 ? -14 : 14), mx - 50 + k * 25, my);
+      g.stroke(); break;
+    case 'smirk': g.moveTo(mx - 36, my + 6); g.quadraticCurveTo(mx + 10, my + 14, mx + 44, my - 16); g.stroke(); break;
+    case 'shout':
+      g.ellipse(mx, my + 14, 46, 44, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#e86a6a'; g.beginPath(); g.ellipse(mx, my + 38, 26, 14, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1d1a24'; break;
+    case 'teeth':
+      g.fillStyle = '#ffffff'; g.rect(mx - 50, my - 16, 100, 34); g.fill(); g.stroke();
+      g.beginPath(); g.lineWidth = 6; g.moveTo(mx - 50, my + 1); g.lineTo(mx + 50, my + 1); g.stroke(); g.fillStyle = '#1d1a24'; break;
+    case 'grinTeeth': { // the rival's open grin (round-11 spec): dark-red interior, white teeth band across the top, tongue hint
+      g.fillStyle = '#8e1f24'; g.beginPath();
+      g.moveTo(mx - 88, my - 4); g.quadraticCurveTo(mx, my + 80, mx + 88, my - 4); g.quadraticCurveTo(mx, my + 32, mx - 88, my - 4); g.closePath(); g.fill();
+      g.lineWidth = 9; g.strokeStyle = '#1d1a24'; g.stroke();
+      g.fillStyle = '#ffffff'; g.beginPath();
+      g.moveTo(mx - 79, my - 2); g.quadraticCurveTo(mx, my + 27, mx + 79, my - 2); g.quadraticCurveTo(mx, my + 13, mx - 79, my - 2); g.closePath(); g.fill();
+      g.fillStyle = '#e86a6a'; g.beginPath(); g.ellipse(mx, my + 36, 26, 11, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1d1a24'; g.strokeStyle = '#1d1a24'; break; }
+    case 'gasp': { // ROUND 18 (round-17 speech beat, kit idiom): the shocked open mouth — dark-red oval, tongue low
+      g.fillStyle = '#8e1f24'; g.beginPath(); g.ellipse(mx, my + 8, 27, 37, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#e86a6a'; g.beginPath(); g.ellipse(mx, my + 30, 16, 10, 0, 0, Math.PI * 2); g.fill();
+      g.lineWidth = 10; g.strokeStyle = '#1d1a24'; g.beginPath(); g.ellipse(mx, my + 8, 27, 37, 0, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#1d1a24'; break; }
+    case 'talk1': case 'talk2': case 'talk3': { // ROUND 18: the syllable flap in three apertures (round-17 talk1/2/3, kit idiom)
+      const rx = e.mouth === 'talk1' ? 13 : e.mouth === 'talk2' ? 19 : 25, ry = e.mouth === 'talk1' ? 16 : e.mouth === 'talk2' ? 26 : 34;
+      g.fillStyle = '#8e1f24'; g.beginPath(); g.ellipse(mx, my + 6, rx, ry, 0, 0, Math.PI * 2); g.fill();
+      if (e.mouth !== 'talk1') { g.fillStyle = '#e86a6a'; g.beginPath(); g.ellipse(mx, my + 6 + ry * 0.62, rx * 0.62, ry * 0.30, 0, 0, Math.PI * 2); g.fill(); }
+      g.lineWidth = 9; g.strokeStyle = '#1d1a24'; g.beginPath(); g.ellipse(mx, my + 6, rx, ry, 0, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#1d1a24'; break; }
+    case 'laugh': { // ROUND 18: the rival's laugh (round-17 'laugh', kit idiom) — grinTeeth stretched wider and deeper, teeth separations, big tongue
+      g.fillStyle = '#8e1f24'; g.beginPath();
+      g.moveTo(mx - 102, my - 6); g.quadraticCurveTo(mx, my + 96, mx + 102, my - 6); g.quadraticCurveTo(mx, my + 38, mx - 102, my - 6); g.closePath(); g.fill();
+      g.lineWidth = 10; g.strokeStyle = '#1d1a24'; g.stroke();
+      g.fillStyle = '#ffffff'; g.beginPath();
+      g.moveTo(mx - 92, my - 4); g.quadraticCurveTo(mx, my + 33, mx + 92, my - 4); g.quadraticCurveTo(mx, my + 16, mx - 92, my - 4); g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(29,26,36,0.55)'; g.lineWidth = 5;
+      for (const tx of [-46, 0, 46]) { g.beginPath(); g.moveTo(mx + tx, my - 3); g.lineTo(mx + tx, my + 12); g.stroke(); }
+      g.fillStyle = '#e86a6a'; g.beginPath(); g.ellipse(mx, my + 46, 32, 13, 0, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#1d1a24'; g.strokeStyle = '#1d1a24'; break; }
+  }
+  if (e.moustache) { // the handlebar (round-11 spec): the face's dominant feature, tips curling up at the edges
+    g.fillStyle = '#1d1a24';
+    g.beginPath(); g.ellipse(188, my - 58, 88, 25, -0.32, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(324, my - 58, 88, 25, 0.32, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(256, my - 50, 94, 27, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(128, my - 84, 17, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(384, my - 84, 17, 0, Math.PI * 2); g.fill();
+  }
+  if (e.blush > 0.03) { // ROUND 18: numeric blush (the kit's 'blush' extra, driven by the film's cheek-amp beats)
+    g.fillStyle = `rgba(240,110,120,${0.5 * e.blush})`; g.beginPath(); g.ellipse(120, 300, 34, 18, 0, 0, Math.PI * 2); g.ellipse(392, 300, 34, 18, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = '#1d1a24'; }
+  for (const x of e.extras ?? []) {
+    if (x === 'blush') { g.fillStyle = 'rgba(240,110,120,0.45)'; g.beginPath(); g.ellipse(120, 300, 34, 18, 0, 0, Math.PI * 2); g.ellipse(392, 300, 34, 18, 0, 0, Math.PI * 2); g.fill(); }
+    if (x === 'sweat') { g.fillStyle = '#7cc7ff'; g.strokeStyle = '#1d1a24'; g.lineWidth = 6; g.beginPath(); g.moveTo(420, 110); g.quadraticCurveTo(450, 170, 420, 180); g.quadraticCurveTo(390, 170, 420, 110); g.fill(); g.stroke(); }
+    if (x === 'tear') { g.fillStyle = '#7cc7ff'; g.beginPath(); g.ellipse(176, 300, 12, 24, 0, 0, Math.PI * 2); g.ellipse(336, 300, 12, 24, 0, 0, Math.PI * 2); g.fill(); }
+    if (x === 'vein') { g.strokeStyle = '#d33'; g.lineWidth = 8; g.beginPath(); [[400, 70], [440, 110]].forEach(([cx, cy]) => { g.moveTo(cx - 14, cy - 4); g.quadraticCurveTo(cx, cy, cx - 4, cy - 14); g.moveTo(cx + 14, cy + 4); g.quadraticCurveTo(cx, cy, cx + 4, cy + 14); }); g.stroke(); }
+    g.strokeStyle = '#1d1a24'; g.fillStyle = '#1d1a24';
+  }
+}
+const _kitFaceCache = new Map();
+function kitFaceTexture(e, blink) {
+  const key = JSON.stringify(e) + '|' + blink, hit = _kitFaceCache.get(key);
+  if (hit) return hit;
+  const [cv, g] = cnv(512, 512); drawKitFace(g, e, blink);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  _kitFaceCache.set(key, tex); return tex;
+}
+function kitBlink(f) { const p = f % 100; return p === 61 ? 1 : (p === 60 || p === 62) ? 0.5 : 0; } // the kit's idle blink (timeline.ts faceAt) — a held face is never a photo
+function faceDecal(r, tex) { // the kit's FaceDecal: a slice of a sphere just outside the head, carrying the drawn face
+  const w = Math.PI * 0.62, h = Math.PI * 0.62;
+  const m = new THREE.Mesh(new THREE.SphereGeometry(r * 1.004, 48, 32, Math.PI / 2 - w / 2, w, Math.PI / 2 - h / 2 + 0.05, h),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+  m.castShadow = false; return m;
+}
+function engCap(grp, r) { // navy cap + brown front band + brim + brass goggles ON the band, kit finish.
+  // ROUND 13: the whole assembly rides HIGH — round 12's dome (rim dragged to the eye line by its −0.1
+  // forward tip) plus the wide low brim (centre +0.24r, front edge dipping to ≈+0.03r) formed a dark band
+  // across the face with the goggle rings sitting in it ON the eyes. Now: dome rim ≈+0.55r (thetaLength
+  // 1.62→1.25, centre +0.16r→+0.22r, tip removed), a brown band (round-11 spec) wraps the dome's base at
+  // 0.43–0.58r, the brim is smaller and tucked at the band's base (its plane passes ≈+0.38r over the face
+  // front — above the brows), and the goggles are mounted ON the band at +0.52r. Eyes (decal ≈+0.05r) and
+  // brows (≈+0.33r) stay fully visible below.
+  const navy = toonMat({ color: 0x2b4a73 });
+  inked(new THREE.SphereGeometry(r * 1.06, 24, 12, 0, Math.PI * 2, 0, 1.25), navy, 0.02, grp, 0, r * 0.22, 0); // dome, rim ≈ +0.55r
+  inked(new THREE.CylinderGeometry(r * 1.035, r * 1.035, r * 0.15, 24, 1, true), toonMat({ color: 0x6e452a, side: THREE.DoubleSide }), 0.012, grp, 0, r * 0.50, 0); // the front band (brown, round-11 spec)
+  const brim = inked(new THREE.CylinderGeometry(r * 0.78, r * 0.78, 0.035, 20, 1, false, -0.95, 1.9), navy, 0.012, grp, 0, r * 0.44, r * 0.30); brim.rotation.x = 0.10; brim.scale.set(1, 1, 1.2);
+  const brass = toonMat({ color: 0xc9973f });
+  for (const dx of [-0.33, 0.33]) { const ring = inked(new THREE.TorusGeometry(r * 0.19, r * 0.05, 8, 18), brass, 0.01, grp, r * dx, r * 0.52, r * 0.99); ring.rotation.set(-0.08, dx < 0 ? -0.32 : 0.32, 0);
+    const lens = mesh(new THREE.CircleGeometry(r * 0.17, 18), new THREE.MeshStandardMaterial({ color: 0xbfe3ea, roughness: 0.15, metalness: 0.4 }), r * dx, r * 0.52, r * 1.0, grp); lens.rotation.set(-0.08, dx < 0 ? -0.32 : 0.32, 0); }
+  const bridge = inked(new THREE.BoxGeometry(r * 0.42, r * 0.06, r * 0.04), brass, 0.008, grp, 0, r * 0.52, r * 1.03); bridge.rotation.x = -0.08; // goggle bridge, on the band
+}
+function rivCap(grp, r) { // tall black flat-top cap + red band + gold buckle + brim — the round-11 spec design, kit finish.
+  // ROUND 13: round 12's crown was a shell dome centred +0.75r up with its rim floating at ≈+0.87r — from the
+  // window it read as a PALE BALD HEAD above the band (rim off the skull, black lost against the dark window
+  // interior). Rebuilt so the black cannot miss: a skull-hugging slice brings black down to ≈+0.60r with no
+  // skin gap, the red band wraps its base, and the crown is one SOLID flat-top column (closed cylinder) whose
+  // top stays at ≈1.52r — the round-11/12 arch clearance is unchanged. The face is NOT touched.
+  const black = toonMat({ color: 0x191b20 });
+  inked(new THREE.SphereGeometry(r * 1.03, 24, 12, 0, Math.PI * 2, 0, 0.95), black, 0.02, grp, 0, 0, 0); // skull hugger: black to ≈+0.60r, hugging the head
+  inked(new THREE.CylinderGeometry(r * 1.04, r * 1.04, r * 0.24, 24, 1, true), toonMat({ color: 0xb3232e, side: THREE.DoubleSide }), 0.012, grp, 0, r * 0.62, 0); // red band at the crown's base
+  inked(new THREE.BoxGeometry(r * 0.22, r * 0.17, r * 0.05), toonMat({ color: 0xd9a441 }), 0.008, grp, 0, r * 0.62, r * 1.05); // gold buckle
+  inked(new THREE.CylinderGeometry(r * 0.90, r * 0.99, r * 0.78, 24), black, 0.02, grp, 0, r * 1.13, 0); // the tall flat-top crown — one solid read, top ≈1.52r
+  const brim = inked(new THREE.CylinderGeometry(r * 0.80, r * 0.80, 0.035, 20, 1, false, -0.95, 1.9), black, 0.012, grp, 0, r * 0.52, r * 0.28); brim.rotation.x = 0.22; brim.scale.set(1, 1, 1.1); // short peak under the band
+}
+function kidHair(grp, r) { // the kitchen kid's three bare strands (his round-14 look, in the kit's 3D idiom)
+  const hairM = toonMat({ color: 0x3a2415 });
+  for (const [dx, rz] of [[-0.34, 0.55], [0, 0.02], [0.34, -0.55]]) {
+    const s = inked(new THREE.TorusGeometry(r * 0.60, r * 0.052, 6, 10, 1.2), hairM, 0.006, grp, r * dx, r * 0.80, 0);
+    s.rotation.set(0.45, 0, rz + 1.05);
+  }
+}
+// pinstripe overall texture for the bean body (canvas centre = chest, via texture offset;
+// the capsule's u=0 faces +z exactly like the cylinder it replaces — verified in round 12 —
+// so the same offset.x = 0.5 puts the straps/buttons on the chest)
+const engTorsoTex3 = partTex(512, 256, (g) => {
+  g.fillStyle = '#3a6ea8'; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 5; for (let x = 16; x < 512; x += 32) { g.beginPath(); g.moveTo(x, 6); g.lineTo(x, 250); g.stroke(); }
+  g.fillStyle = 'rgba(217,217,217,0.92)'; g.fillRect(196, 34, 26, 196); g.fillRect(290, 34, 26, 196); // overall straps
+  g.fillStyle = '#1c1420'; for (const y of [76, 126, 176]) { g.beginPath(); g.arc(256, y, 6, 0, 7); g.fill(); }
+  const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, 'rgba(0,0,0,0.32)'); gr.addColorStop(0.25, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.32)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256); // flanks shade (canvas edges wrap to the torso's sides)
+});
+engTorsoTex3.wrapS = THREE.RepeatWrapping; engTorsoTex3.offset.x = 0.5; // cylinder u=0 faces +z; offset puts the canvas centre (straps/buttons) on the chest
+// red uniform texture for the rival's bean body (same canvas-centre trick)
+const rivTorsoTex3 = partTex(512, 256, (g) => {
+  g.fillStyle = '#8e1f28'; g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#fff'; g.beginPath(); g.moveTo(222, 0); g.lineTo(290, 0); g.lineTo(256, 52); g.closePath(); g.fill(); // white collar V
+  g.fillStyle = '#b3232e'; g.beginPath(); g.moveTo(240, 6); g.lineTo(272, 6); g.lineTo(256, 42); g.closePath(); g.fill();
+  g.fillStyle = '#e8a91c'; for (const y of [86, 132, 178, 224]) { g.beginPath(); g.arc(256, y, 9, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#1c1420'; g.stroke(); } // gold buttons
+  const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, 'rgba(0,0,0,0.32)'); gr.addColorStop(0.25, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.32)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+});
+rivTorsoTex3.wrapS = THREE.RepeatWrapping; rivTorsoTex3.offset.x = 0.5;
+// the kid's torso: cream shirt + teal vest with the shirt V at the chest + orange tie dot
+// (his round-14 look — main #2f7d7a / second #f4ead6 / accent #d0532f — in the same idiom)
+const kidTorsoTex = partTex(512, 256, (g) => {
+  g.fillStyle = '#2f7d7a'; g.fillRect(0, 0, 512, 256); // teal vest all over
+  g.fillStyle = '#f4ead6'; g.beginPath(); g.moveTo(204, 0); g.lineTo(308, 0); g.lineTo(256, 104); g.closePath(); g.fill(); // the shirt V at the chest
+  g.fillStyle = '#d0532f'; g.beginPath(); g.moveTo(243, 4); g.lineTo(269, 4); g.lineTo(256, 46); g.closePath(); g.fill(); // orange tie
+  g.fillStyle = '#e8a91c'; for (const y of [150, 200]) { g.beginPath(); g.arc(256, y, 7, 0, 7); g.fill(); g.lineWidth = 3; g.strokeStyle = '#1c1420'; g.stroke(); } // vest buttons
+  const gr = g.createLinearGradient(0, 0, 512, 0); gr.addColorStop(0, 'rgba(0,0,0,0.32)'); gr.addColorStop(0.25, 'rgba(0,0,0,0)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.32)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+});
+kidTorsoTex.wrapS = THREE.RepeatWrapping; kidTorsoTex.offset.x = 0.5;
+// the kid's striped sock, painted for a capsule shin: horizontal canvas bands become rings
+const kidSockTex = (() => { const t = partTex(128, 128, (g) => { g.fillStyle = '#f4ead6'; g.fillRect(0, 0, 128, 128); g.fillStyle = '#c23b2e'; for (let y = 6; y < 128; y += 42) g.fillRect(0, y, 128, 17); }); t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; return t; })();
+const kidSockM = toonMat({ map: kidSockTex });
+const kidPantsM = toonMat({ color: 0xd0532f });
+const kidShoeM = toonMat({ color: 0xb03030 });
+const rivPantsM = toonMat({ color: 0x2a2126 });
+function makeKitArm(sleeveMat, foreMat, handMat, handStyle = 'grip') { // the kit's two-segment stick arm,
+  // rebuilt at the film's SK segment lengths (UA/FA) so the established solve targets land unchanged:
+  // capsule hanging from the shoulder group, elbow group at its end, hand group in the elbow group.
+  const grp = new THREE.Group();
+  inked(new THREE.CapsuleGeometry(0.034, SK.UA - 0.068, 4, 10), sleeveMat, 0.010, grp, 0, -SK.UA / 2, 0);
+  const fore = new THREE.Group(); fore.position.set(0, -SK.UA, 0); grp.add(fore);
+  inked(new THREE.CapsuleGeometry(0.029, SK.FA - 0.058, 4, 10), foreMat, 0.009, fore, 0, -SK.FA / 2, 0);
+  const hand = new THREE.Group(); hand.position.set(0, -SK.FA, 0); fore.add(hand);
+  if (handStyle === 'point') { // pointing glove: fist + extended finger + thumb (round-10 design, kit finish)
+    const fist = inked(new THREE.SphereGeometry(0.042, 12, 10), handMat, 0.008, hand, 0, -0.012, 0.003); fist.scale.set(0.9, 0.85, 1.1);
+    inked(new THREE.CapsuleGeometry(0.012, 0.05, 4, 8), handMat, 0.005, hand, 0.007, -0.082, 0.003); // pointing finger
+    inked(new THREE.SphereGeometry(0.019, 10, 8), handMat, 0.005, hand, 0.031, -0.032, 0.018); // thumb nub
+  } else inked(new THREE.SphereGeometry(0.043, 14, 12), handMat, 0.009, hand, 0, -0.012, 0);
+  return { group: grp, fore, hand };
+}
+function makeKitLeg(thighMat, shinMat, shoeMat) { // the kit's two-segment leg at SK lengths:
+  // thigh + shin capsules, shoe ball at the end; the hip group hangs from the hips and the
+  // shoe's sole lands at −(T+S+FH) — the standing contract the choreography already uses.
+  const grp = new THREE.Group();
+  inked(new THREE.CapsuleGeometry(0.036, SK.T - 0.072, 4, 10), thighMat, 0.009, grp, 0, -SK.T / 2, 0);
+  const knee = new THREE.Group(); knee.position.set(0, -SK.T, 0); grp.add(knee);
+  inked(new THREE.CapsuleGeometry(0.032, SK.S - 0.064, 4, 10), shinMat, 0.008, knee, 0, -SK.S / 2, 0);
+  const foot = new THREE.Group(); foot.position.set(0, -SK.S, 0); knee.add(foot);
+  const shoe = inked(new THREE.SphereGeometry(0.045, 14, 12), shoeMat, 0.008, foot, 0, -0.018, 0.022); shoe.scale.set(1.05, 0.5, 1.55);
+  grp.userData.knee = knee;
+  return grp;
+}
+/* ---- face control for the kit decal ----
+   The film's expression language (eyes/brows/mouth triples + cheek amp, the
+   vocabulary every round 15-17 beat is written in) is translated ONCE here
+   into the kit painter's own spec; the decal then swaps through the kit
+   blink. The rival's held face IS the round-13 spec face (sly eyes + sly
+   brows + grinTeeth + handlebar) — it falls out of the same translation. */
+const KIT_EXPR0 = {neutral: ['lid', 'flat', 'line'], happy: ['happy', 'up', 'smile'], determined: ['lid', 'angry', 'line'], shock: ['wide', 'up', 'gasp'], startled: ['wide', 'up', 'line']};
+const KIT_LOOKS = { engineer: { wide: 1.0, look: [0.3, 0] }, rival: { wide: 1.12, look: [-0.6, 0] }, kid: { wide: 0.92, look: [0, 0] } };
+function kitMouthFor(who, m) {
+  if (m === 'line') return 'small';
+  if (m === 'smile') return who === 'rival' ? 'grinTeeth' : 'smile';
+  return m; // gasp / talk1 / talk2 / talk3 / laugh pass straight through to the painter's new cases
+}
+function kitSpecFor(who, look, e, b, m, amp) {
+  return {
+    eyes: e === 'lid' ? (who === 'rival' ? 'sly' : 'half') : e === 'happy' ? 'happy' : 'wide',
+    brows: b === 'flat' ? 'flat' : b === 'up' ? 'up' : (who === 'rival' ? 'sly' : 'down'),
+    mouth: kitMouthFor(who, m),
+    look: look ?? [0, 0],
+    moustache: who === 'rival',
+    blush: Math.max(0, Math.min(1, ((amp ?? 0.12) - 0.18) / 0.37)), // calm faces (amp ≤0.15) stay clean; the laugh (0.55) flushes fully
+  };
+}
+function applyKitFace(c) {
+  const fp = c.userData.face; if (!fp || !c.userData.decal) return;
+  c.userData.decal.material.map = kitFaceTexture(fp.spec, fp.blink);
+}
+function ownFace(c) {
+  const [e, b, m] = KIT_EXPR0[c.userData.exprName ?? 'neutral'] ?? KIT_EXPR0.neutral;
+  c.userData.face = { spec: kitSpecFor(c.userData.who, c.userData.lookBase, e, b, m, 0.12), blink: 0 };
+  c.userData.mouthKey = m; c.userData.exprKey = null;
+  applyKitFace(c);
+  return c.userData.face;
+}
+function setExpr(c, e, b, m, cheekAmp) {
+  const fp = c.userData.face; if (!fp) return;
+  fp.spec = kitSpecFor(c.userData.who, c.userData.lookBase, e, b, m, cheekAmp ?? 0.12);
+  c.userData.mouthKey = m; // keep the talk system's guard in sync with expression swaps
+  applyKitFace(c);
+}
+function setExprGuard(c, e, b, m, cheekAmp) { // swap only on change (the film's exprAt discipline)
+  const key = e + '/' + b + '/' + m + '/' + (cheekAmp ?? '');
+  if (c.userData.exprKey === key) return; c.userData.exprKey = key; setExpr(c, e, b, m, cheekAmp);
+}
+function blinkTick(c, f) { // the kit blink on the film's ~3.3 s clock: the decal swaps through closed/half on f%100 = 60/61/62 — a held face is never a photo
+  const fp = c.userData.face; if (!fp) return;
+  const blink = kitBlink(f);
+  if (blink === fp.blink) return; fp.blink = blink; applyKitFace(c);
+}
+/* ---- assembly: the kit Character on the film's SK landmarks ----
+   root -> inner (scale S) -> hips (children [0]=legL [1]=legR [2]=torsoG, the
+   order the pose helpers index) -> torsoG (bean first, then arms at the SK
+   shoulder pivots, then the neck stack: neck at SK.NECK, headG at +SK.HC —
+   driveHead's joint). Head centre lands at (T+S+FH+NECK+HC) x S grp-local,
+   exactly the number seatRival and the adapter already use. */
+function buildKitChar(who, opts = {}) {
+  const S = opts.S ?? 1.3, seated = !!opts.seated;
   const root = new THREE.Group();
   const inner = new THREE.Group(); inner.scale.set(S, S, S); root.add(inner);
-  const hips = new THREE.Group(); hips.position.y = hipY; inner.add(hips);
+  const hips = new THREE.Group(); hips.position.y = seated ? 0 : (SK.T + SK.S + SK.FH); inner.add(hips);
   if (!seated) { /* kit blob contact shadow */
     const blob = new THREE.Mesh(new THREE.CircleGeometry(1, 28), new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: 0.26, depthWrite: false}));
     blob.rotation.x = -Math.PI / 2; blob.position.y = 0.006; blob.scale.set(0.27, 0.15, 1); inner.add(blob);
   }
-  const lift = seated ? 0.82 : 0;
-  const legL = l1Leg(L, -1, lift, 0, true); legL.position.set(-SK.HX, 0, 0); hips.add(legL);
-  const legR = l1Leg(L, 1, lift, 0.0004, false); legR.position.set(SK.HX, 0, 0.0004); hips.add(legR);
-  const torso = new THREE.Group(); hips.add(torso);
-  torso.add(l1Part(l1BodyTex(who), {z: 0.012}));
-  /* V3 fix: big arms/hands take the look's OWN skin colour — passing L1_FACE
-     (near-white) made the sheriff's arms read as white bandages in shot C */
-  const armL = l1Arm(big, L.skin ?? L1_FACE, 0.02); armL.group.position.set(-SK.SX, SK.SY, 0.02); torso.add(armL.group);
-  const armR = l1Arm(big, L.skin ?? L1_FACE, 0.026); armR.group.position.set(SK.SX, SK.SY, 0.026); torso.add(armR.group);
-  const turn = opts.turn ?? 0.22, look = opts.look ?? 0.3;
-  const neck = new THREE.Group(); neck.position.set(0, SK.NECK, 0.036); torso.add(neck);
+  let legL, legR;
+  if (who === 'kid') { legL = makeKitLeg(kidPantsM, kidSockM, kidShoeM); legR = makeKitLeg(kidPantsM, kidSockM, kidShoeM); }
+  else if (who === 'rival') { legL = makeKitLeg(rivPantsM, rivPantsM, inkM); legR = makeKitLeg(rivPantsM, rivPantsM, inkM); }
+  else { legL = makeKitLeg(inkM, inkM, inkM); legR = makeKitLeg(inkM, inkM, inkM); }
+  legL.position.set(-SK.HX, 0, 0); legR.position.set(SK.HX, 0, 0.0004);
+  if (seated) { for (const lg of [legL, legR]) { lg.rotation.x = -1.15; lg.userData.knee.rotation.x = 1.25; } } // folded under the cab seat (never read on camera — he is a window bust in every seated shot)
+  else { legL.rotation.z = -0.035; legR.rotation.z = 0.035; } // the standing rest stance the pose helpers restore to
+  hips.add(legL); hips.add(legR);
+  const torsoG = new THREE.Group(); hips.add(torsoG);
+  const beanMat = who === 'engineer' ? toonMat({ map: engTorsoTex3 }) : who === 'rival' ? toonMat({ map: rivTorsoTex3 }) : toonMat({ map: kidTorsoTex });
+  const bean = inked(new THREE.CapsuleGeometry(0.21, 0.20, 8, 20), beanMat, 0.014, torsoG, 0, 0.24, 0);
+  bean.scale.set(KIT_LOOKS[who].wide, 1, 0.9);
+  let armL, armR;
+  if (who === 'engineer') { const sleeveM = toonMat({ color: 0x3a6ea8 }); armL = makeKitArm(sleeveM, inkM, inkM); armR = makeKitArm(sleeveM, inkM, inkM); }
+  else if (who === 'rival') { const sleeveM = toonMat({ color: 0x8e1f28 }), gloveM = toonMat({ color: 0xf4f1e8 }); armL = makeKitArm(sleeveM, sleeveM, gloveM, 'point'); armR = makeKitArm(sleeveM, sleeveM, gloveM); }
+  else { const sleeveM = toonMat({ color: 0xf4ead6 }); armL = makeKitArm(sleeveM, inkM, inkM); armR = makeKitArm(sleeveM, inkM, inkM); }
+  armL.group.position.set(-SK.SX, SK.SY, 0.02); torsoG.add(armL.group);
+  armR.group.position.set(SK.SX, SK.SY, 0.026); torsoG.add(armR.group);
+  const neck = new THREE.Group(); neck.position.set(0, SK.NECK, 0.036); torsoG.add(neck);
   const headG = new THREE.Group(); headG.position.set(0, SK.HC, 0); neck.add(headG);
-  headG.add(l1Part(l1HeadTex(who), {face: true}));
-  const faceG = new THREE.Group(); faceG.position.set(0.16 * turn, 0, 0.002); faceG.scale.set(1 - 0.22 * Math.abs(turn), 1, 1); headG.add(faceG);
-  const cheekAmp = opts.expr === 'happy' ? 0.55 : 0.12;
-  faceG.add(l1Part(l1CheekTex(cheekAmp), {z: 0.0008, face: true}));
-  faceG.add(l1Part(l1EyesTex(ex.e), {x: look * 0.024, y: -0.004, z: 0.001, face: true}));
-  faceG.add(l1Part(l1BrowsTex(ex.b), {x: look * 0.014, y: 0.066, z: 0.0015, face: true}));
-  faceG.add(l1Part(l1MouthTex(ex.m), {x: look * 0.016, y: -0.112, z: 0.001, face: true}));
-  faceG.add(l1Part(l1AccTex(who), {z: 0.002, face: true}));
-  const hat = l1HatTex(who); if (hat) headG.add(l1Part(hat, {z: 0.006}));
+  const faceG = new THREE.Group(); headG.add(faceG); // FIRST group child of headG — driveHead's face-parallax finds it here
+  const decal = faceDecal(SK.RX, kitFaceTexture(kitSpecFor(who, KIT_LOOKS[who].look, 'lid', 'flat', 'line', 0.12), 0)); faceG.add(decal);
+  inked(new THREE.SphereGeometry(SK.RX, 40, 28), skinM, 0.016, headG); // the ball head + ink rim
+  if (who === 'engineer') engCap(headG, SK.RX);
+  else if (who === 'rival') rivCap(headG, SK.RX);
+  else kidHair(headG, SK.RX);
   headG.rotation.z = opts.headTilt ?? 0.03;
-  return {group: root, inner, hips, armL, armR, headG, who, S};
+  const c = { group: root, inner, hips, armL, armR, headG, who, S };
+  c.userData = { who, lookBase: KIT_LOOKS[who].look, decal, exprName: opts.expr ?? 'neutral' };
+  if (who === 'engineer') { /* the mustard neckerchief, round-13 design at inner proportions:
+       the ring clears the bean's neck curve all round, the knot sits on its front, and the
+       flap hangs proud of the pinstripe (round 12's buried scarf is the failure this avoids) */
+    const scarf = new THREE.Group(); scarf.position.set(0, 0.50, 0.02); torsoG.add(scarf);
+    const scarfM = toonMat({ color: 0xf2b705 });
+    const ring = inked(new THREE.TorusGeometry(0.160, 0.045, 10, 22), scarfM, 0.009, scarf); ring.rotation.x = Math.PI / 2;
+    inked(new THREE.SphereGeometry(0.048, 12, 10), scarfM, 0.007, scarf, 0, -0.01, 0.19); // the knot, front centre
+    const flap = inked(new THREE.BoxGeometry(0.10, 0.14, 0.025), scarfM, 0.007, scarf, 0.012, -0.10, 0.185); flap.rotation.x = 0.15;
+    c.userData.scarf = scarf;
+  }
+  return c;
 }
+
 const sackTex3 = partTex(512, 256, (g) => {
   g.fillStyle = '#c9a05e'; g.fillRect(0, 0, 512, 256);
   g.strokeStyle = 'rgba(90,64,28,0.4)'; g.lineWidth = 3; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(0, 16 + i * 28); g.lineTo(512, 10 + i * 28); g.stroke(); }
@@ -1355,32 +1318,6 @@ function makeSack() { // a real cloth sack: lumpy rounded body + tied neck. Grp 
   mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.13, 12), tieM, 0, -0.015, 0, g);
   const knot = mesh(new THREE.TorusGeometry(0.065, 0.026, 8, 14), tieM, 0, 0.05, 0, g); knot.rotation.x = 1.2;
   return g;
-}
-/* ---- face control (from the Tree film's build.js: ownFace/setExpr) ---- */
-function ownFace(c) {
-  c.userData = c.userData || {};
-  const fg = c.headG.children.find(x => x.isGroup);
-  for (const m of fg.children) if (m.isMesh) m.material = m.material.clone();
-  c.userData.face = { g: fg, cheek: fg.children[0], eyes: fg.children[1], brows: fg.children[2], mouth: fg.children[3] };
-  try { c.userData.face.cheek.material.map = l1CheekTex(0.42).tex; } catch (e) {}
-  return c.userData.face;
-}
-function setExpr(c, e, b, m, cheekAmp) {
-  const fp = c.userData.face; if (!fp) return;
-  fp.eyes.material.map = l1EyesTex(e).tex;
-  fp.brows.material.map = l1BrowsTex(b).tex;
-  fp.mouth.material.map = l1MouthTex(m).tex; c.userData.mouthKey = m; // ROUND 17: keep the talk system's guard in sync with expression swaps
-  if (cheekAmp != null) fp.cheek.material.map = l1CheekTex(cheekAmp).tex;
-}
-function setExprGuard(c, e, b, m, cheekAmp) { // swap only on change (the film's exprAt discipline)
-  const key = e + '/' + b + '/' + m + '/' + (cheekAmp ?? '');
-  if (c.userData.exprKey === key) return; c.userData.exprKey = key; setExpr(c, e, b, m, cheekAmp);
-}
-function blinkTick(c, f) { // the L1 blink: eyes-plane squash on a ~3.3 s clock — a held face is never a photo
-  const p = f % 100, k = p === 61 ? 0.08 : (p === 60 || p === 62) ? 0.4 : 1;
-  const fp = c.userData.face; if (!fp || !fp.eyes) return;
-  if (fp.eyesBaseY == null) fp.eyesBaseY = fp.eyes.scale.y;
-  fp.eyes.scale.y = fp.eyesBaseY * k;
 }
 /* ---- ROUND 17 SPEECH: the mouth moves WITH the voice ----
    Word windows are the Whisper word timings of segments.json (frames @30fps),
@@ -1406,17 +1343,17 @@ function speakOpen(words, f) {
 function mouthSet(c, kind) {
   const fp = c.userData.face; if (!fp) return;
   if (c.userData.mouthKey === kind) return; c.userData.mouthKey = kind;
-  fp.mouth.material.map = l1MouthTex(kind).tex;
+  fp.spec = { ...fp.spec, mouth: kitMouthFor(c.userData.who, kind) }; // ROUND 18: the flap swaps the kit decal's mouth (same guard discipline as the old mouth plane)
+  applyKitFace(c);
 }
 function talkTick(c, f, words, base) { // drive the mouth for one speaking character; returns openness 0..1
   const o = speakOpen(words, f);
   mouthSet(c, o < 0.18 ? base : o < 0.48 ? 'talk1' : o < 0.78 ? 'talk2' : 'talk3');
-  const fp = c.userData.face;
-  if (fp) { if (fp.mouthBaseSY == null) fp.mouthBaseSY = fp.mouth.scale.y; fp.mouth.scale.y = fp.mouthBaseSY * (1 + 0.13 * o); } // the jaw works a little under the flap
+  if (c.userData.decal) c.userData.decal.position.y = -0.010 * o; // the jaw works a little under the flap (the decal dips as the mouth opens wide)
   return o;
 }
 const springBack = (f, t0, rate = 0.45, decay = 8) => f > t0 ? Math.sin((f - t0) * rate) * Math.exp(-(f - t0) / decay) : 0; // follow-through: a damped settle after a move lands
-function armsRest(c, lift = 0.02) { l1SolveArm(c.armR, 1, 0.31, lift, 1); l1SolveArm(c.armL, -1, -0.31, lift, 1); }
+function armsRest(c, lift = 0.02) { kitSolveArm(c.armR, 1, 0.31, lift, 1); kitSolveArm(c.armL, -1, -0.31, lift, 1); }
 function legsRestC(c) {
   const [a, b] = c.userData.legBase || [0, 0];
   c.hips.children[0].rotation.z = a; c.hips.children[1].rotation.z = b;
@@ -1427,47 +1364,7 @@ function walkPose(c, phase, amp = 0.30) {
   c.hips.children[1].rotation.z = -Math.sin(phase) * amp;
   c.hips.children[0].rotation.x = 0; c.hips.children[1].rotation.x = 0;
 }
-/* ---- costume props in the kit idiom (canvas planes on the rig) ---- */
-function l1GogglesTex() { // brass goggles resting on the cap band — rings + cyan glass + strap + bridge
-  return l1mk('goggles:eng', 0.36, 0.14, 0.18, 0.07, 1100, (g) => {
-    g.lineWidth = 0.016; g.strokeStyle = L1_INK; g.beginPath(); g.moveTo(-0.175, 0); g.lineTo(0.175, 0); g.stroke();
-    for (const s of [-1, 1]) { const x = s * 0.082;
-      g.beginPath(); g.arc(x, 0, 0.052, 0, 7); g.fillStyle = '#bfe3ea'; g.fill();
-      g.lineWidth = 0.013; g.strokeStyle = '#c9973f'; g.stroke();
-      g.lineWidth = 0.006; g.strokeStyle = L1_INK; g.stroke();
-      g.beginPath(); g.arc(x - 0.016, -0.016, 0.013, 0, 7); g.fillStyle = 'rgba(255,255,255,0.85)'; g.fill(); }
-    g.lineWidth = 0.011; g.strokeStyle = '#c9973f'; g.beginPath(); g.moveTo(-0.030, 0); g.lineTo(0.030, 0); g.stroke();
-  });
-}
-function l1ScarfTex() { // mustard neckerchief: band + knot + hanging flap
-  return l1mk('scarf:eng', 0.32, 0.26, 0.16, 0.035, 1000, (g) => {
-    const P = () => { g.moveTo(-0.15, -0.028); g.quadraticCurveTo(0, 0.028, 0.15, -0.028); g.lineTo(0.145, 0.018); g.quadraticCurveTo(0, 0.075, -0.145, 0.018); g.closePath(); };
-    l1InkUnder(g, P, 0.7);
-    g.beginPath(); P(); l1FillInk(g, '#f2b705');
-    const F = () => { g.moveTo(-0.052, 0.045); g.lineTo(0.052, 0.045); g.lineTo(0.012, 0.205); g.quadraticCurveTo(0, 0.222, -0.012, 0.205); g.closePath(); };
-    l1InkUnder(g, F, 0.7);
-    g.beginPath(); F(); l1FillInk(g, '#f2b705');
-    g.beginPath(); g.arc(0, 0.038, 0.034, 0, 7); l1FillInk(g, '#d99a06');
-  });
-}
-function l1SockTex() { // red-white striped sock in the 'shin' limb frame (kitchen kid, shot 9)
-  const [w, w1] = L1_LIMB_W.shin, len = SK.S, Wd = w + 0.13, H = len + 0.08;
-  return l1mk('sock:kid', Wd, H, Wd / 2, 0.04, 900, (g) => {
-    const seg = (grow, ox, oy, c) => { g.beginPath(); g.moveTo(-w / 2 - grow + ox, oy); g.lineTo(w / 2 + grow + ox, oy); g.lineTo(w1 / 2 + grow + ox, len + oy); g.lineTo(-w1 / 2 - grow + ox, len + oy); g.closePath(); g.fillStyle = c; g.fill();
-      g.beginPath(); g.arc(ox, oy, w / 2 + grow, 0, 7); g.fill(); g.beginPath(); g.arc(ox, len + oy, w1 / 2 + grow, 0, 7); g.fill(); };
-    seg(L1_LIMB_INK * 0.6, -L1_LIMB_INK * 0.38, L1_LIMB_INK * 0.6, L1_INK);
-    seg(L1_LIMB_INK * 0.58, L1_LIMB_INK * 0.38, -L1_LIMB_INK * 0.55, L1_INK);
-    seg(0, 0, 0, '#f4ead6');
-    g.fillStyle = '#c23b2e';
-    for (let y = 0.014; y < len - 0.012; y += 0.052) { const hw = (w + (w1 - w) * (y / len)) / 2; g.fillRect(-hw, y, hw * 2, 0.024); }
-  });
-}
-function dressEngineer(c) { // goggles on the cap band + neckerchief at the neck (both instances)
-  const gog = l1Part(l1GogglesTex(), { z: 0.0068 }); gog.position.y += 0.148; c.headG.add(gog);
-  const scarf = new THREE.Group(); scarf.position.set(0, 0.478, 0.016); c.hips.children[2].add(scarf); scarf.add(l1Part(l1ScarfTex(), {}));
-  return scarf;
-}
-/* ---- adapters: the L1 rig behind this file's established character interface ----
+/* ---- adapters: the kit rig behind this file's established character interface ----
    Landmarks (grp-local, standing): feet at 0, hips at 0.632, head centre at 1.744 —
    the round-11 landmarks, so shots 1–3 choreography carries over. */
 function charAdapter(c) {
@@ -1479,21 +1376,20 @@ function charAdapter(c) {
     headCentre: (SK.T + SK.S + SK.FH + SK.NECK + SK.HC) * c.S };
 }
 function makeEngineer() {
-  const c = buildL1Char('engineer', { seated: false, expr: 'neutral', S: 1.6, turn: 0.12, look: 0.22, headTilt: 0.02 });
+  const c = buildKitChar('engineer', { seated: false, expr: 'neutral', S: 1.6, headTilt: 0.02 });
   ownFace(c); c.userData.legBase = [c.hips.children[0].rotation.z, c.hips.children[1].rotation.z];
   scene.add(c.group);
   c.group.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(c.group); c.inner.position.y -= bb.min.y; // feet land exactly on grp-local 0
   const A = charAdapter(c);
-  const scarf = dressEngineer(c);
   const sack = makeSack(); sack.scale.setScalar(0.625); A.spine.add(sack); // scale: torso-inner units -> the round-13 world size
-  return { ...A, scarf, sack };
+  return { ...A, scarf: c.userData.scarf, sack };
 }
 const ENG = makeEngineer();
 function makeRival() {
-  const c = buildL1Char('rival', { seated: false, expr: 'neutral', S: 1.26, turn: 0.06, look: -0.3, headTilt: -0.02 });
+  const c = buildKitChar('rival', { seated: false, expr: 'neutral', S: 1.26, headTilt: -0.02 });
   ownFace(c); c.userData.legBase = [c.hips.children[0].rotation.z, c.hips.children[1].rotation.z];
-  setExpr(c, 'lid', 'angry', 'smile', 0.12); // the held mocking grin: half-lids, slanted sly brows, smile under the handlebar
+  setExpr(c, 'lid', 'angry', 'smile', 0.12); // the held mocking grin — in kit spec: sly eyes + sly brows + grinTeeth under the handlebar
   scene.add(c.group); c.group.visible = false;
   return charAdapter(c);
 }
@@ -1588,10 +1484,9 @@ let KID = null;
   cyl(0.16, 0.19, 0.3, ketM, 0, 0.15, 0, ket);
   const spout = cyl(0.02, 0.045, 0.22, ketM, 0.2, 0.24, 0, ket); spout.rotation.z = -0.7;
   const handle = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 18, Math.PI), M.black); handle.position.set(0, 0.32, 0); ket.add(handle);
-  /* the kid — the L1 character system again (SPEC: same system for every character) */
-  const kidC = buildL1Char('kid', { seated: false, expr: 'shock', S: 1.3, turn: 0, look: 0, headTilt: 0.05 });
+  /* the kid — the kit character system again (SPEC: same system for every character) */
+  const kidC = buildKitChar('kid', { seated: false, expr: 'shock', S: 1.3, headTilt: 0.05 });
   ownFace(kidC); kidC.userData.legBase = [kidC.hips.children[0].rotation.z, kidC.hips.children[1].rotation.z];
-  for (const legG of [kidC.hips.children[0], kidC.hips.children[1]]) { const shin = legG.children.find(x => x.type === 'Group'); const sm = shin.children.find(x => x.isMesh); if (sm) sm.material = l1Mat(l1SockTex(), false); }
   kidC.group.position.set(0, 0, 0.8); kitchen.add(kidC.group);
   kidC.group.updateMatrixWorld(true);
   const kbb = new THREE.Box3().setFromObject(kidC.group); kidC.inner.position.y -= kbb.min.y;
@@ -1604,9 +1499,9 @@ const leverStick = new THREE.Group(); leverStick.position.set(0, 0.1, 0); lever.
 cyl(0.025, 0.025, 0.5, M.steel, 0, 0.25, 0, leverStick);
 const lknob = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), M.red); lknob.position.set(0, 0.52, 0); lknob.castShadow = true; leverStick.add(lknob);
 const ENG2 = (() => {
-  const c = buildL1Char('engineer', { seated: true, expr: 'neutral', S: 1.12, turn: 0.12, look: 0.18, headTilt: 0.02 });
+  const c = buildKitChar('engineer', { seated: true, expr: 'neutral', S: 1.12, headTilt: 0.02 });
   ownFace(c); c.userData.legBase = [c.hips.children[0].rotation.z, c.hips.children[1].rotation.z];
-  const scarf2 = dressEngineer(c);
+  const scarf2 = c.userData.scarf;
   setExpr(c, 'lid', 'flat', 'line', 0.1);
   c.group.position.set(-1.98, 1.16, 0.97); c.group.rotation.y = 0.12; blue.body.add(c.group); c.group.visible = false; // ROUND 16: seated AT the window like the rival (z 0.28 left him 0.70 behind the cab backdrop plane, which rendered him invisible in shots 4d/11/12/13 — the window read as an empty black arch)
   const torso = c.hips.children[2];
@@ -1784,7 +1679,7 @@ function billboard(m) { m.rotation.y = Math.atan2(camera.position.x - m.position
    out of both locos' boiler/cab volumes — the round-14 shot-10 camera sat
    INSIDE the blue boiler; that class of failure is now structurally
    impossible, not just tuned away.
-   NECK/BODY LAW: heads move on the L1 rig's real neck joint (the group that
+   NECK/BODY LAW: heads move on the rig's real neck joint (the group that
    carries headG): driveHead() sets neck yaw (turn) + pitch (nod) + head roll
    and slides the face parts with the turn (the kit's own parallax), while the
    spine/hips carry leans, ride bob and effort. Beats come from BREAKDOWN.md. */
@@ -1884,8 +1779,8 @@ function update(f) {
     const tilt = 0.95 + 0.03 * bobC;
     ENG.sack.visible = true; ENG.sack.position.set(0.3625, 0.2925, 0.10); ENG.sack.rotation.z = tilt;
     const ct = Math.cos(tilt), st = Math.sin(tilt);
-    l1SolveArm(ENG.char.armR, 1, 0.3625 + 0.15 * ct, 0.2925 + 0.15 * st, 1); // right hand -> sack top-right corner
-    l1SolveArm(ENG.char.armL, -1, 0.3625 - 0.15 * ct, 0.2925 - 0.15 * st, 1); // left hand -> sack top-left corner
+    kitSolveArm(ENG.char.armR, 1, 0.3625 + 0.15 * ct, 0.2925 + 0.15 * st, 1); // right hand -> sack top-right corner
+    kitSolveArm(ENG.char.armL, -1, 0.3625 - 0.15 * ct, 0.2925 - 0.15 * st, 1); // left hand -> sack top-left corner
     // BREAKDOWN 1a neck beat: head pitched DOWN at the dome mouth the whole pour (he
     // watches the stream), chin tucked, one small nod on "into a" (f34).
     driveHead(ENG.char, -0.20, 0.16 + 0.07 * pulse(f, 36, 7), -0.22 + 0.01 * Math.sin(f * 0.13), 0.006 * bobB);
@@ -2100,8 +1995,8 @@ function update(f) {
     KID.char.hips.children[2].rotation.x = 0.055 + 0.02 * Math.sin(f * 0.55 + 0.4); // he LEANS into the run (was bolt upright)
     walkPose(KID.char, f * 0.55, 0.38);                       // while his legs keep going
     const ph = f * 0.42;                                      // arms windmill, opposite phases
-    l1SolveArm(KID.char.armR, 1, 0.34 * Math.sin(ph), 0.60 + 0.30 * Math.cos(ph), 1);
-    l1SolveArm(KID.char.armL, -1, 0.34 * Math.sin(ph + Math.PI), 0.60 + 0.30 * Math.cos(ph + Math.PI), 1);
+    kitSolveArm(KID.char.armR, 1, 0.34 * Math.sin(ph), 0.60 + 0.30 * Math.cos(ph), 1);
+    kitSolveArm(KID.char.armL, -1, 0.34 * Math.sin(ph + Math.PI), 0.60 + 0.30 * Math.cos(ph + Math.PI), 1);
     KID.char.hips.children[2].rotation.z = 0.06 * Math.sin(tt * 1.9 + 0.6);
     // BREAKDOWN 9: head wobbles with the slide; he looks DOWN at his feet on "but you're" (f1325) and back up on "not." (f1334)
     driveHead(KID.char, 0.10 * Math.sin(tt * 1.9), 0.02 + 0.22 * seg01(f, 1325, 1332) * (1 - seg01(f, 1335, 1343)), 0.08 * Math.sin(tt * 3.8), 0.01 * Math.abs(Math.sin(f * 0.55)));
@@ -2145,8 +2040,8 @@ function update(f) {
       if (f > 1536) pull += 0.09 * springBack(f, 1536, 0.5, 9) * (1 - seg01(f, 1562, 1592));
       pull -= 0.45 * seg01(f, 1562, 1592);
       leverStick.rotation.z = -0.55 * pull;
-      l1SolveArm(ENG2.char.armR, 1, 0.339 + 0.10 * pull, 0.428 - 0.07 * pull, 1); // the hand rides the lever knob
-      l1SolveArm(ENG2.char.armL, -1, -0.30, 0.10, 1);
+      kitSolveArm(ENG2.char.armR, 1, 0.339 + 0.10 * pull, 0.428 - 0.07 * pull, 1); // the hand rides the lever knob
+      kitSolveArm(ENG2.char.armL, -1, -0.30, 0.10, 1);
       // BREAKDOWN 11 neck/body: he leans INTO the pull (spine pitch + roll) and looks
       // DOWN at the lever while it travels, then lifts his head to look forward.
       // (the negative wind-up leans him BACK first — the anticipation reads in the body)
