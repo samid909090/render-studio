@@ -1,0 +1,82 @@
+name: house-on-tracks-stills
+# house-on-tracks (rick-clips-shorts skill rebuild) — STILLS FIRST.
+# Renders one still per shot of the HouseOnTracks composition at FULL
+# resolution (1080x1920, --scale 1) so the look, the grips and the physics
+# can be eye-checked before any film render is dispatched.
+#
+# Route = the proven 2026-12-07 rick-clips proof route: GitHub Actions +
+# Playwright Chromium + --gl=swangle (local renders hit the WebGL wall).
+# This line is BROWSER-UPLOAD-ONLY (GitHub web UI; no git push, no
+# connector). Dispatch order:
+#   1. upload THIS file to .github/workflows/house-on-tracks-stills.yml
+#   2. DISABLE the workflow in the Actions tab
+#   3. upload house-on-tracks-stills-bundle.tar.gz to the repo ROOT
+#   4. upload-completeness gate: repo file list vs the bundle (tar tzf)
+#   5. ENABLE the workflow, then re-upload the bundle (push trigger below)
+#      — or run it manually from the Actions tab (workflow_dispatch).
+# Does NOT touch render.yml / render.json / rick-clips.yml.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "house-on-tracks-stills-bundle.tar.gz"
+
+permissions:
+  contents: read
+
+jobs:
+  stills:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack project bundle
+        run: |
+          test -f house-on-tracks-stills-bundle.tar.gz || { echo "ERROR: bundle missing at repo root"; exit 1; }
+          tar xzf house-on-tracks-stills-bundle.tar.gz
+          ls house-on-tracks/ house-on-tracks/src/shorts/house-on-tracks/
+          test -f house-on-tracks/package.json
+          test -f house-on-tracks/src/shorts/house-on-tracks/plan.gen.ts
+          echo "BUNDLE OK"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install studio deps
+        working-directory: house-on-tracks
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck (must pass before any render)
+        working-directory: house-on-tracks
+        run: npx tsc --noEmit
+      - name: Install Chromium + system deps (Playwright; layered, retried — proven pattern)
+        run: |
+          ok=0
+          for i in 1 2 3; do
+            if npx -y playwright@1.49.1 install --with-deps chromium; then ok=1; break; fi
+            echo "with-deps attempt $i failed - retrying in 20s"; sleep 20
+          done
+          if [ "$ok" != "1" ]; then
+            echo "Fallback: browser-only install, deps separately (best effort)"
+            npx -y playwright@1.49.1 install chromium
+            sudo apt-get update -y || true
+            npx -y playwright@1.49.1 install-deps chromium || true
+          fi
+          ls -la ~/.cache/ms-playwright/ || true
+      # One still per shot (mid-shot frames of the 1495-frame plan) + three
+      # glide-mid stills (652 = S06>S07, 975 = S10>S11, 1223 = S13>S14) +
+      # frame 0 (the hook). Full res on purpose: this is the look gate.
+      - name: Render the 20 proof stills (HouseOnTracks, scale 1)
+        working-directory: house-on-tracks
+        run: |
+          CHROME=$(ls -d $HOME/.cache/ms-playwright/chromium-*/chrome-linux/chrome | head -1)
+          echo "CHROME=$CHROME"
+          mkdir -p out
+          for F in 0 48 152 249 339 449 575 652 675 736 790 890 975 1015 1115 1186 1223 1244 1319 1427; do
+            npx remotion still src/index.ts HouseOnTracks out/still-$F.jpg --frame=$F --scale=1 --gl=swangle --timeout=480000 --concurrency=1 --browser-executable=$CHROME
+            test -s out/still-$F.jpg
+          done
+          ls -la out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: house-on-tracks-stills
+          path: house-on-tracks/out/still-*.jpg
+          retention-days: 7
