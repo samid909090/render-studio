@@ -59,3 +59,15 @@ proof3/ proof4/ eye-check sheets).
 - Nikalta pahiya shot me pahiya chhota padhta hai.
 - Proof frames 540x960 local capture hain; final GitHub native
   720x1280 hoga. Pass ghoshit nahi, verdict Abid ka.
+
+## V2 FIX (Abid order 2026-12-13 ~23:35 IST)
+- Body Zaid chat original source (candidates.ts): torso 1.16D,
+  chest 0.68D, waist 0.50D, leg 1.52D, arm 1.28D. Purani chhoti
+  taang (0.70D) wali dikkat fix. Kad scale se wahi rakha.
+- Cast nayi Zaid source se: KABIR/VEER/RIHAN asal candidate,
+  POLICE/GUNDA/ZOYA/CHOTU naye usi system par. L15/L1/Toon looks
+  (goldman/cop/preacher/woman/shopper/mechanic/oldman/banker/
+  youngman/man/kid) sab hataye, code me naam bhi 0.
+- Manifest run 2, title Spike Zaid Full Film V2. Upload: sirf
+  web/index.html + PACKAGE_NOTES.md badle hain v1 se; baaki files
+  wahi. Completeness gate FILE_LIST.txt se diff karke.
